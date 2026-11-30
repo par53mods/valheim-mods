@@ -314,8 +314,9 @@ namespace CriticalPath
         private const char FieldSeparator = '|';
         private const char LevelSeparator = '@';
 
-        // Takes what the latest discovery opened up, then the best of the rest,
-        // leaving room for other tiers before repeating one.
+        // Takes what the latest discovery opened up, leaving at least one place
+        // for the rest, then the best of each tier, then seconds, so a new biome's
+        // ore, key step and food all show before any one of them repeats.
         public static List<Suggestion> Choose(IEnumerable<Suggestion> suggestions, int count)
         {
             List<Suggestion> ranked = suggestions
@@ -329,12 +330,15 @@ namespace CriticalPath
                 .Select(sameStep => sameStep.First())
                 .ToList();
 
-            List<Suggestion> chosen = ranked.Where(s => s.Latest).Take(count).ToList();
-            foreach (Suggestion suggestion in ranked.Where(s => !s.Latest))
+            List<Suggestion> chosen = ranked.Where(s => s.Latest).Take(Math.Max(1, count - 1)).ToList();
+            foreach (int perTier in new[] { 1, MaxPerTier })
             {
-                if (chosen.Count < count && chosen.Count(s => s.Tier == suggestion.Tier) < MaxPerTier)
+                foreach (Suggestion suggestion in ranked.Where(s => !chosen.Contains(s)))
                 {
-                    chosen.Add(suggestion);
+                    if (chosen.Count < count && chosen.Count(s => s.Tier == suggestion.Tier) < perTier)
+                    {
+                        chosen.Add(suggestion);
+                    }
                 }
             }
 

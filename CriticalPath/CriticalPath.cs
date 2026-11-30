@@ -65,7 +65,8 @@ namespace CriticalPath
             new Gate("PickaxeIron", "Obsidian", "Mine obsidian in the Mountains", "Bonemass", "or pick up loose obsidian in mountain caves"),
             new Gate("AxeBlackMetal", "YggdrasilWood", "Chop Yggdrasil shoots in the Mistlands", "GoblinKing"),
             new Gate("PickaxeBlackMetal", "BlackMarble", "Mine giant remains in the Mistlands", "GoblinKing", "or kill {Dverger}"),
-            new Gate("PickaxeBlackMetal", "FlametalOreNew", "Mine meteorites in the Ashlands", "SeekerQueen", "or loot charred fortress chests"),
+            new Gate("PickaxeBlackMetal", "FlametalOreNew", "Mine flametal ore rocks and lava leviathans in the Ashlands", "SeekerQueen",
+                "or loot charred fortress chests"),
             new Gate("BombDynamite", "GoldOre", "Blow up gold veins in the Deep North", "Fader")
         };
 
@@ -164,7 +165,8 @@ namespace CriticalPath
                     { "Mushroom", "Pick mushrooms" },
                     { "Dandelion", "Pick dandelions in the Meadows" },
                     { "QueenBee", "Break beehives" },
-                    { "Resin", "Chop trees" }
+                    { "Resin", "Chop trees" },
+                    { "HardAntler", "Dropped by {Eikthyr} when defeated" }
                 }),
             new Journey("gd_king", "Black Forest",
                 new[]
@@ -173,17 +175,22 @@ namespace CriticalPath
                     new Step("smelter", "Smelts copper and tin ore."),
                     new Step("charcoal_kiln", "Makes coal from wood for the smelter."),
                     new Step("Bronze", "Bronze tools, weapons, armor and the nails for a Karve."),
-                    new Step("Karve", "A ship to reach other islands, with room for cargo.")
+                    new Step("Cultivator", "Tills ground for planting seeds. Carrots, turnips and onions are only grown, and better food needs them."),
+                    new Step("Karve", "A ship to reach other islands, with room for cargo."),
+                    new Step("portal_wood", "Links two places, so you can travel between them. Ore and metal can't go through."),
+                    new Step("Cart", "Hauls ore and metal over land, since they can't go through a portal.")
                 },
                 new Dictionary<string, string>
                 {
                     { "SurtlingCore", "Take them from surtling core stands, or dropped by {Surtling}" },
                     { "Blueberries", "Pick blueberries in the Black Forest" },
                     { "CarrotSeeds", "Pick carrot seeds in the Black Forest" },
+                    { "Carrot", "Grow them from carrot seeds, planted with the {Cultivator}" },
                     { "GreydwarfEye", "Dropped by {Greydwarf}" },
                     { "TrollHide", "Dropped by {Troll}" },
                     { "BoneFragments", "Dropped by {Skeleton}, or search remains in burial chambers" },
-                    { "Thistle", "Pick thistles in the Black Forest" }
+                    { "Thistle", "Pick thistles in the Black Forest" },
+                    { "CryptKey", "Dropped by {gd_king} when defeated" }
                 }),
             new Journey("Bonemass", "Swamp",
                 new[]
@@ -200,7 +207,9 @@ namespace CriticalPath
                     { "Bloodbag", "Dropped by {Leech}" },
                     { "Entrails", "Dropped by {Draugr}" },
                     { "Ooze", "Dropped by {Blob}" },
-                    { "TurnipSeeds", "Pick turnip seeds in the Swamp" }
+                    { "TurnipSeeds", "Pick turnip seeds in the Swamp" },
+                    { "Turnip", "Grow them from turnip seeds, planted with the {Cultivator}" },
+                    { "Wishbone", "Dropped by {Bonemass} when defeated" }
                 }),
             new Journey("Dragon", "Mountains",
                 new[]
@@ -215,7 +224,9 @@ namespace CriticalPath
                     { "WolfPelt", "Dropped by {Wolf}" },
                     { "WolfFang", "Dropped by {Wolf}" },
                     { "TrophyHatchling", "Dropped by {Hatchling}" },
-                    { "OnionSeeds", "Pick onion seeds in the Mountains" }
+                    { "OnionSeeds", "Pick onion seeds in the Mountains" },
+                    { "Onion", "Grow them from onion seeds, planted with the {Cultivator}" },
+                    { "DragonTear", "Dropped by {Dragon} when defeated" }
                 }),
             new Journey("GoblinKing", "Plains",
                 new[]
@@ -236,7 +247,8 @@ namespace CriticalPath
                     { "LoxPelt", "Dropped by {Lox}" },
                     { "LoxMeat", "Dropped by {Lox}" },
                     { "Tar", "Pick it from tar pits, or dropped by {BlobTar}" },
-                    { "Cloudberry", "Pick cloudberries in the Plains" }
+                    { "Cloudberry", "Pick cloudberries in the Plains" },
+                    { "YagluthDrop", "Dropped by {GoblinKing} when defeated" }
                 }),
             new Journey("SeekerQueen", "Mistlands",
                 new[]
@@ -246,7 +258,8 @@ namespace CriticalPath
                     new Step("piece_sapcollector", "Collects sap, which the Eitr refinery burns."),
                     new Step("eitrrefinery", "Makes Eitr from soft tissue."),
                     new Step("piece_magetable", "Crafts the Sealbreaker for the Queen, the feather cape and magic staffs."),
-                    new Step("CapeFeather", "Slows your fall so you take no fall damage on the Mistlands cliffs.")
+                    new Step("CapeFeather", "Slows your fall so you take no fall damage on the Mistlands cliffs."),
+                    new Step("piece_turret", "A ballista that shoots attackers near your base. Load it with missiles from the artisan table.")
                 },
                 new Dictionary<string, string>
                 {
@@ -262,21 +275,27 @@ namespace CriticalPath
                     { "MushroomMagecap", "Pick magecaps in the Mistlands" },
                     { "MushroomJotunPuffs", "Pick Jotun puffs in the Mistlands" },
                     { "Feathers", "Kill birds or chop trees" },
-                    { "Wisp", "Pick wisps drawn to a {piece_wisplure}" }
+                    { "Wisp", "Pick wisps drawn to a {piece_wisplure}" },
+                    { "QueenDrop", "Dropped by {SeekerQueen} when defeated" }
                 }),
             new Journey("Fader", "Ashlands",
                 new[]
                 {
                     new Step("VikingShip_Ashlands", "Its hull takes no damage from the Ashlands sea."),
+                    new Step("piece_shieldgenerator", "Puts a dome over your base that takes the hits. Burns bone fragments or charred bones."),
+                    new Step("portal_stone", "A portal that ore and metal can go through."),
                     new Step("blackforge_ext2_vise", "Flametal armor and shields need the Black forge at level 3."),
                     new Step("FlametalNew", "Flametal armor and shields and the next Black forge extensions take flametal."),
-                    new Step("CapeAsh", "Adds 12 armor. The feather cape adds 1 and makes you very weak to fire.")
+                    new Step("BatteringRam", "Breaks the gates of charred fortresses, whose chests hold flametal and molten cores."),
+                    new Step("CapeAsh", "Adds 12 armor. The feather cape adds 1 and makes you very weak to fire."),
+                    new Step("piece_stakewall_blackwood", "A wall of stakes to keep attackers off your base.")
                 },
                 new Dictionary<string, string>
                 {
                     { "Blackwood", "Chop trees in the Ashlands" },
                     { "CharcoalResin", "Chop trees in the Ashlands" },
                     { "Grausten", "Break stone ruins in the Ashlands" },
+                    { "MoltenCore", "Take them from molten core stands, or loot charred fortress chests in the Ashlands" },
                     { "CharredBone", "Dropped by {Charred_Melee} and other Charred in the Ashlands" },
                     { "AskHide", "Dropped by {Asksvin} in the Ashlands" },
                     { "AsksvinMeat", "Dropped by {Asksvin} in the Ashlands" },
@@ -295,7 +314,8 @@ namespace CriticalPath
                     { "MushroomSmokePuff", "Pick smoke puffs in the Ashlands" },
                     { "GemstoneRed", "Loot charred fortress chests in the Ashlands" },
                     { "GemstoneGreen", "Loot charred fortress chests in the Ashlands" },
-                    { "GemstoneBlue", "Loot charred fortress chests in the Ashlands" }
+                    { "GemstoneBlue", "Loot charred fortress chests in the Ashlands" },
+                    { "FaderDrop", "Dropped by {Fader} when defeated" }
                 }),
             new Journey("FrozenKing", "Deep North",
                 new[]
@@ -494,7 +514,7 @@ namespace CriticalPath
             }
         }
 
-        // Fills in {prefab} with the game's own name for a creature or piece.
+        // Fills in {prefab} with the game's own name for a creature, piece or item.
         private static string Names(string text)
         {
             return System.Text.RegularExpressions.Regex.Replace(text, @"\{(\w+)\}", match =>
@@ -512,9 +532,15 @@ namespace CriticalPath
                     return Localized(piece.m_name);
                 }
 
+                ItemDrop.ItemData.SharedData item = Shared(match.Groups[1].Value);
+                if (item != null)
+                {
+                    return Localized(item.m_name);
+                }
+
                 if (MissingItems.Add("name:" + match.Groups[1].Value))
                 {
-                    log.LogWarning("No creature or piece named " + match.Groups[1].Value);
+                    log.LogWarning("No creature, piece or item named " + match.Groups[1].Value);
                 }
 
                 return match.Groups[1].Value;
@@ -1162,6 +1188,12 @@ namespace CriticalPath
                 }
             }
 
+            Suggestion trinket = TrinketGoal(player, plan, stock, goal != null ? goal.Mage : WearsMageArmor(player));
+            if (trinket != null)
+            {
+                suggestions.Add(trinket);
+            }
+
             suggestions.AddRange(Comfort(player, plan, built));
             suggestions.AddRange(StationUpgrades(player, plan, nearby, stock, built, journey));
 
@@ -1224,7 +1256,7 @@ namespace CriticalPath
 
                 string reason = step.Reason + " A key step in the " + journey.Biome + ".";
                 Suggestion suggestion = plan.ForGoal(id, id, plan.Planner.Make(id), Tier.Journey, Localized(id), reason) ??
-                    FindFor(plan, journey, id, Localized(id), Tier.Journey);
+                    FindFor(plan, journey, id, Localized(id), Tier.Journey, true);
                 if (suggestion == null)
                 {
                     continue;
@@ -1273,11 +1305,18 @@ namespace CriticalPath
         }
 
         // What is still to be found before a goal can be made, when the biome's
-        // list says where to look. Null otherwise.
-        private static Suggestion FindFor(Plan plan, Journey journey, string goal, string goalName, Tier tier)
+        // list says where to look. Null otherwise, unless the goal is a key step
+        // of this biome, which names what to find even without a place.
+        private static Suggestion FindFor(Plan plan, Journey journey, string goal, string goalName, Tier tier,
+            bool always = false)
         {
             string blocker = plan.Planner.Blocker(goal);
             string where = blocker != null ? WhereToFind(journey, blocker) : null;
+            if (where == null && always && blocker != null)
+            {
+                where = "Not found yet";
+            }
+
             if (where == null)
             {
                 if (blocker != null && MissingItems.Add("blocked:" + goal))
@@ -1335,9 +1374,11 @@ namespace CriticalPath
         // Item name to the trader who sells it, read once.
         private static Dictionary<string, string> traderItems;
 
-        // The single best food not made yet, or the first step towards it, and only
-        // if it beats the third-best food already known, since three are eaten at once.
+        // The best food not made yet, or the first step towards it, and only if it
+        // beats the third-best food already known, since three are eaten at once.
         // One that waits on an ingredient still to be found says where to look.
+        // A second food follows when its first step differs, so one blocked on a
+        // station upgrade doesn't hide another that only needs ingredients found.
         private static IEnumerable<Suggestion> FoodGoals(Player player, Plan plan, Dictionary<string, int> stock, Journey journey)
         {
             Dictionary<string, ItemDrop.ItemData.SharedData> items = ItemsByName();
@@ -1350,7 +1391,7 @@ namespace CriticalPath
                 .FirstOrDefault();
             float toBeat = replaced != null ? FoodValue(replaced, magic) : 0f;
 
-            Suggestion best = null;
+            List<Suggestion> found = new List<Suggestion>();
             foreach (Recipe recipe in plan.Recipes.Values)
             {
                 ItemDrop.ItemData.SharedData shared = recipe.m_item.m_itemData.m_shared;
@@ -1376,15 +1417,18 @@ namespace CriticalPath
 
                 suggestion.Ready = ready;
                 suggestion.Value = FoodValue(shared, magic);
-                if (best == null || suggestion.Value > best.Value || (suggestion.Value == best.Value && ready && !best.Ready))
-                {
-                    best = suggestion;
-                }
+                found.Add(suggestion);
             }
 
-            if (best != null)
+            List<Suggestion> ranked = found.OrderByDescending(s => s.Value).ThenByDescending(s => s.Ready).ToList();
+            if (ranked.Count > 0)
             {
-                yield return best;
+                yield return ranked[0];
+                Suggestion other = ranked.FirstOrDefault(s => s.Id != ranked[0].Id);
+                if (other != null)
+                {
+                    yield return other;
+                }
             }
         }
 
@@ -1812,6 +1856,75 @@ namespace CriticalPath
             return null;
         }
 
+        // Trinkets from earliest to latest, by the biome their metal comes from.
+        // The swimming trinket is left out, since it doesn't help in a fight.
+        private static readonly string[] TrinketOrder =
+        {
+            "TrinketBronzeHealth", "TrinketBronzeStamina",
+            "TrinketIronHealth", "TrinketIronStamina",
+            "TrinketSilverDamage", "TrinketSilverResist",
+            "TrinketBlackDamageHealth", "TrinketBlackStamina",
+            "TrinketCarapaceEitr", "TrinketScaleStaminaDamage",
+            "TrinketFlametalEitr", "TrinketFlametalStaminaHealth",
+            "TrinketBloodGoldHealth", "TrinketBloodGoldStamina"
+        };
+
+        private static readonly HashSet<string> IgnoredTrinkets = new HashSet<string> { "TrinketChitinSwim" };
+
+        // The latest trinket for how you fight, when it beats the best one you have.
+        // An eitr trinket is for a mage; one that restores health or stamina, adds
+        // armor or raises a skill is for everyone else.
+        private static Suggestion TrinketGoal(Player player, Plan plan, Dictionary<string, int> stock, bool mage)
+        {
+            List<string> order = TrinketOrder.Select(prefab => Shared(prefab)).Where(shared => shared != null)
+                .Select(shared => shared.m_name).ToList();
+            foreach (Recipe recipe in plan.Recipes.Values.Where(r =>
+                r.m_item.m_itemData.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Trinket &&
+                !order.Contains(ItemName(r)) && !IgnoredTrinkets.Contains(r.m_item.name)))
+            {
+                if (MissingItems.Add("trinket:" + recipe.m_item.name))
+                {
+                    log.LogWarning("Trinket " + recipe.m_item.name + " has no place in the trinket order");
+                }
+            }
+
+            List<string> fits = order.Where(name => plan.Recipes.ContainsKey(name) &&
+                (mage ? EitrTrinket(plan.Recipes[name]) : FighterTrinket(plan.Recipes[name]))).ToList();
+            int held = fits.FindLastIndex(name => stock.TryGetValue(name, out int have) && have > 0);
+            for (int index = fits.Count - 1; index > held; index--)
+            {
+                string id = fits[index];
+                Suggestion offer = plan.ForGoal(id, id, plan.Planner.Make(id), Tier.Armor, Localized(id),
+                    "A trinket. It charges as you fight, and its effect starts when it's full.");
+                if (offer != null)
+                {
+                    return offer;
+                }
+            }
+
+            return null;
+        }
+
+        private static SE_Stats TrinketEffect(Recipe recipe)
+        {
+            return recipe.m_item.m_itemData.m_shared.m_fullAdrenalineSE as SE_Stats;
+        }
+
+        private static bool EitrTrinket(Recipe recipe)
+        {
+            SE_Stats effect = TrinketEffect(recipe);
+            return effect != null && (effect.m_eitrUpFront > 0f || effect.m_eitrRegenMultiplier > 1f);
+        }
+
+        private static bool FighterTrinket(Recipe recipe)
+        {
+            SE_Stats effect = TrinketEffect(recipe);
+            return effect != null && (effect.m_healthUpFront > 0f || effect.m_staminaUpFront > 0f ||
+                effect.m_healthRegenMultiplier > 1f || effect.m_staminaRegenMultiplier > 1f || effect.m_addArmor > 0f ||
+                effect.m_blockStaminaUseModifier < 0f || effect.m_mods.Count > 0 ||
+                (effect.m_skillLevelModifier > 0f && !EitrTrinket(recipe)));
+        }
+
         // Someone in mostly mage armor fights with magic; otherwise melee is assumed.
         private static bool WearsMageArmor(Player player)
         {
@@ -2092,6 +2205,37 @@ namespace CriticalPath
                 return id;
             }
 
+            // For a station extension, what the station's next level crafts, such as
+            // " At level 2 it crafts ceramic plate and shield core."
+            public string LevelUnlocks(Piece piece)
+            {
+                StationExtension extension = piece.GetComponent<StationExtension>();
+                if (extension == null || extension.m_craftingStation == null)
+                {
+                    return "";
+                }
+
+                string station = extension.m_craftingStation.m_name;
+                Planner.StationLevels.TryGetValue(station, out int known);
+                int level = Mathf.Max(known, 1) + 1;
+                List<string> names = Recipes.Values
+                    .Where(recipe => recipe.m_craftingStation != null && recipe.m_craftingStation.m_name == station &&
+                        recipe.m_minStationLevel == level)
+                    .Select(recipe => Localized(ItemName(recipe)))
+                    .Distinct()
+                    .ToList();
+                if (names.Count == 0)
+                {
+                    return "";
+                }
+
+                string list = names.Count > 4
+                    ? string.Join(", ", names.Take(4).ToArray()) + " and more"
+                    : names.Count == 1 ? names[0]
+                    : string.Join(", ", names.Take(names.Count - 1).ToArray()) + " and " + names[names.Count - 1];
+                return " At level " + level + " it crafts " + list + ".";
+            }
+
             // The goal itself when nothing is missing, otherwise its first step.
             public Suggestion ForGoal(string goal, string ownStep, string step, Tier tier, string goalName, string reason)
             {
@@ -2136,7 +2280,7 @@ namespace CriticalPath
                     {
                         Name = Localized(piece.m_name),
                         Detail = BuildDetail(piece),
-                        Reason = reason
+                        Reason = reason + LevelUnlocks(piece)
                     };
                 }
                 else if (Recipes.TryGetValue(id, out Recipe recipe))
@@ -2322,7 +2466,7 @@ namespace CriticalPath
         {
             if (player.IsRecipeKnown(piece.m_name))
             {
-                return StationSuggestion(piece, stock, reason);
+                return StationSuggestion(piece, stock, reason + plan.LevelUnlocks(piece));
             }
 
             string goalName = Localized(piece.m_name) + ", which raises your " + Localized(station) + " a level";

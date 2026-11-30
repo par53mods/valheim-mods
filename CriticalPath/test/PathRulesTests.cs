@@ -78,6 +78,18 @@ public static class PathRulesTests
         {
             Make("s1", Tier.Harvest), Make("s2", Tier.Harvest), Make("s3", Tier.Harvest), Make("chair", Tier.Comfort)
         }, 3)));
+        Check("a new biome shows its ore, key step and food", "ore,step1,stew", Ids(PathRules.Choose(new[]
+        {
+            Make("ore", Tier.Harvest), Make("step1", Tier.Journey), Make("step2", Tier.Journey),
+            Make("step3", Tier.Journey), Make("stew", Tier.Food)
+        }, 3)));
+        Check("the latest discovery leaves a place for the path", "bed,bench,ore", Ids(PathRules.Choose(new[]
+        {
+            Make("ore", Tier.Harvest),
+            new Suggestion { Id = "bench", Name = "bench", Tier = Tier.Comfort, Latest = true },
+            new Suggestion { Id = "bed", Name = "bed", Tier = Tier.Comfort, Latest = true },
+            new Suggestion { Id = "rug", Name = "rug", Tier = Tier.Comfort, Latest = true }
+        }, 3)));
         Check("one tier still fills the list", "s1,s2,s3", Ids(PathRules.Choose(new[]
         {
             Make("s1", Tier.Harvest), Make("s2", Tier.Harvest), Make("s3", Tier.Harvest)
@@ -99,7 +111,7 @@ public static class PathRulesTests
             new Suggestion { Id = "table", Name = "table", Tier = Tier.Comfort, Latest = true },
             new Suggestion { Id = "chair", Name = "chair", Tier = Tier.Comfort, Latest = true }
         }, 3)));
-        Check("latest batch can fill the list", "a,b", Ids(PathRules.Choose(new[]
+        Check("latest batch still leaves a place for the path", "a,axe", Ids(PathRules.Choose(new[]
         {
             new Suggestion { Id = "a", Name = "a", Tier = Tier.Comfort, Latest = true },
             new Suggestion { Id = "b", Name = "b", Tier = Tier.Comfort, Latest = true },

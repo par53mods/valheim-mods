@@ -1,7 +1,18 @@
 # Changelog
 
-## 0.1.10 (2026-11-26)
+## 0.1.10 (2026-11-30)
 
+- Fix: after a boss, the next biome's guidance could go missing. The suggestions now give each kind of goal a place before any one repeats, so a new biome shows its ore, its next key step and a better food together. Your latest discovery no longer takes every place.
+- Fix: a key step that waits on a boss drop, such as the Ashlands longship needing the Queen's majestic carapace for the artisan press, was dropped silently. Boss drops now say which boss drops them, and a key step always names what's missing.
+- A station upgrade now says what the next level crafts, such as ceramic plate and shield core for the artisan press.
+- Food suggestions show a second food when the best one is held up by something else, such as a cauldron upgrade.
+- New key steps:
+  - Black Forest: the cultivator, the portal and the cart.
+  - Mistlands: the ballista.
+  - Ashlands: the shield generator, the stone portal (ore and metal can go through), the battering ram for charred fortresses and the blackwood stakewall.
+- Fix: food that needs carrots, turnips or onions was dropped silently, since those are only grown. They now say to grow them from seeds with the cultivator.
+- Trinkets: the mod suggests the latest trinket that beats the one you have. Eitr trinkets if you wear mostly mage armor, otherwise ones that restore health or stamina, add armor or raise a skill.
+- Flametal ore now says to mine flametal ore rocks and lava leviathans in the Ashlands.
 - Boss armor targets are higher: the base set made in that boss's biome, or the set before it fully upgraded. For example, 42 for Bonemass (iron) and 96 for the Queen (carapace).
 - If you wear mostly mage armor, the Queen, Fader and Fimbulbringer use lower mage armor targets, and armor suggestions stick to mage pieces. Otherwise they leave mage armor out.
 
