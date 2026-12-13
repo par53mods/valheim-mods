@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7 (2026-12-13)
+
+- Fixed: on a controller, pressing the left stick, as the button shows, now does a Quick Stack.
+
 ## 1.0.6 (2026-11-18)
 
 - `PreserveBossItems` now covers Fader's bells, the Deep North boss's hateful blood and the Sealbreaker.

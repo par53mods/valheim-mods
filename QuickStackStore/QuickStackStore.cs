@@ -17,7 +17,7 @@ namespace QuickStackStore
     // request, so a chest in use or owned by another player is treated the same way.
     // Optional settings hold some items back, such as enough for a portal; a second
     // press while the inventory is open stacks those too.
-    [BepInPlugin("com.parallel53.quickstackstore", "QuickStackStore", "1.0.6")]
+    [BepInPlugin("com.parallel53.quickstackstore", "QuickStackStore", "1.0.7")]
     public class QuickStackStorePlugin : BaseUnityPlugin
     {
         private const int HotbarRow = 0;
@@ -141,18 +141,22 @@ namespace QuickStackStore
             button.onClick = new Button.ButtonClickedEvent();
             button.onClick.AddListener(OnClick);
 
-            // The copy must not inherit Take All's gamepad binding or localized label.
-            foreach (UIGamePad pad in button.GetComponentsInChildren<UIGamePad>(true))
-            {
-                DestroyImmediate(pad);
-            }
-
-            foreach (Localize localize in button.GetComponentsInChildren<Localize>(true))
+            // The copy keeps Take All's gamepad binding, the left stick press, and the
+            // hint that shows it. Take All only shows with a chest open and this
+            // button only without one, so they never share the press. Only the
+            // label loses its localization, so it can say Quick Stack.
+            UIGamePad pad = button.GetComponentInChildren<UIGamePad>(true);
+            Transform hint = pad != null && pad.m_hint != null ? pad.m_hint.transform : null;
+            TMP_Text label = button.GetComponentsInChildren<TMP_Text>(true)
+                .First(text => hint == null || !text.transform.IsChildOf(hint));
+            foreach (Localize localize in button.GetComponentsInChildren<Localize>(true)
+                .Where(localize => hint == null || !localize.transform.IsChildOf(hint)))
             {
                 DestroyImmediate(localize);
             }
 
-            button.GetComponentInChildren<TMP_Text>(true).text = "Quick Stack";
+            label.text = "Quick Stack";
+            log.LogInfo("Quick Stack gamepad button: " + (pad != null ? pad.m_zinputKey : "none"));
 
             // Centred on the panel's bottom edge, a quarter of its height lower.
             RectTransform rect = (RectTransform)button.transform;
