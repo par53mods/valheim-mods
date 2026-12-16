@@ -360,7 +360,7 @@ MODS = [
         "name": "PincessBride",
         "folder": "PincessBride",
         "version": "0.1.0",
-        "description": "A treasure map with only what matters: dungeons, your portals, unlooted chests and a few ores. Dungeons you have been inside since they last reset turn grey.",
+        "description": "Map pins for only what matters: dungeons, your portals, unlooted chests and a few ores. Dungeons you have been inside since they last reset turn grey.",
         "readme": "Pins things on your map as you come within 60 m of them (`Radius`). It pins only a short list, and each kind has its own switch:\n\n"
                   "- **Dungeons**: burial chambers, troll caves, sunken crypts, frost caves, infested mines and other dungeon entrances. "
                   "A dungeon is white until you go inside, then grey. If you use RossQoL with `DungeonRespawn` on, it turns white again once RossQoL's `RespawnDays` have passed since your visit and the boss of its biome is dead, which is when RossQoL rebuilds it. RossQoL never rebuilds a dungeon with something built inside, but this mod still turns it white.\n"
