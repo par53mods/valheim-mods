@@ -130,7 +130,6 @@ namespace PincessBride
     {
         private const float ScanInterval = 1f;
         private const float PortalInterval = 3f;
-        private const float SaveInterval = 10f;
 
         private static readonly AccessTools.FieldRef<ZNetScene, Dictionary<ZDO, ZNetView>> SceneInstances =
             AccessTools.FieldRefAccess<ZNetScene, Dictionary<ZDO, ZNetView>>("m_instances");
@@ -148,11 +147,12 @@ namespace PincessBride
 
         private static Minimap boundMinimap;
         private static string session;
-        private static string savePath;
+        private static string dataKey;
+        private static Player boundPlayer;
         private static bool dirty;
         private static bool removingOurs;
         private static bool settingsChanged;
-        private static float nextScan, nextPortals, nextSave, nextRossRead;
+        private static float nextScan, nextPortals, nextRossRead;
 
         private static bool rossRespawn;
         private static int rossDays;
@@ -175,7 +175,13 @@ namespace PincessBride
             if (Minimap.instance != boundMinimap || key != session)
             {
                 Save();
-                Begin(key);
+                Begin(key, player);
+            }
+            if (player != boundPlayer)
+            {
+                // A new body after dying: hand it the list.
+                boundPlayer = player;
+                dirty = true;
             }
 
             float now = Time.time;
@@ -216,32 +222,126 @@ namespace PincessBride
                     Refresh(r);
                 }
             }
-            if (dirty && now >= nextSave)
+            if (dirty)
             {
-                nextSave = now + SaveInterval;
                 Save();
             }
         }
 
         // ---- Session ----
 
-        private static void Begin(string key)
+        private static void Begin(string key, Player player)
         {
             boundMinimap = Minimap.instance;
+            boundPlayer = player;
             session = key;
+            dataKey = "PincessBride." + ZNet.instance.GetWorldName();
             records.Clear();
             byPin.Clear();
             BuildPrefabKinds();
             BuildIcons();
-
-            string dir = Path.Combine(Paths.ConfigPath, "PincessBride");
-            Directory.CreateDirectory(dir);
-            savePath = Path.Combine(dir, Sanitize(key) + ".txt");
             dirty = false;
-            Load();
+
+            string saved;
+            if (player.m_customData.TryGetValue(dataKey, out saved))
+            {
+                foreach (Saved p in Store.Decode(saved))
+                {
+                    Restore(p);
+                }
+            }
+            ImportFile(key);
             foreach (Record r in records.Values)
             {
                 Refresh(r);
+            }
+            PincessBridePlugin.Log.LogInfo("Loaded " + records.Count + " pins for this world from your character");
+        }
+
+        private static readonly string[] dungeonNames =
+        {
+            "Burial Chamber", "Troll Cave", "Sunken Crypt", "Frost Cave", "Infested Mine",
+            "Queen's Lair", "Putrid Hole", "Smouldering Tomb", "Howling Cavern", "Dungeon",
+        };
+
+        private static void Restore(Saved p)
+        {
+            Vector3 pos = new Vector3(p.X, p.Y, p.Z);
+            Record r = new Record { Kind = p.Kind, Pos = pos, VisitDay = p.Visit, Dismissed = p.Dismissed };
+            switch (p.Kind)
+            {
+                case Kind.Dungeon:
+                    r.Name = dungeonNames[Math.Max(0, Math.Min(dungeonNames.Length - 1, p.Sub))];
+                    r.Biome = WorldGenerator.instance != null ? (int)WorldGenerator.instance.GetBiome(pos) : 0;
+                    break;
+                case Kind.Portal:
+                    r.Name = "Portal";
+                    break;
+                default:
+                    string plain;
+                    r.Name = plainNames.TryGetValue(p.Kind, out plain) ? plain : p.Kind.ToString();
+                    break;
+            }
+            bool place = p.Kind == Kind.Dungeon || p.Kind == Kind.TarPit || p.Kind == Kind.FireHole;
+            r.Key = place ? LocationKey(pos) : ObjectKey(p.Kind, pos);
+            Record twin = FindNear(p.Kind, pos, place ? 5f : SamePlace);
+            if (twin != null)
+            {
+                twin.Dismissed |= r.Dismissed;
+                twin.VisitDay = Math.Max(twin.VisitDay, r.VisitDay);
+                return;
+            }
+            records[r.Key] = r;
+        }
+
+        private static string LocationKey(Vector3 pos)
+        {
+            return "L:" + Mathf.RoundToInt(pos.x) + "," + Mathf.RoundToInt(pos.z);
+        }
+
+        // Earlier test builds kept the list in a file on each machine. Brings
+        // it into your character the first time, then renames the file.
+        private static void ImportFile(string key)
+        {
+            string path = Path.Combine(Path.Combine(Paths.ConfigPath, "PincessBride"), Sanitize(key) + ".txt");
+            if (!File.Exists(path))
+            {
+                return;
+            }
+            int before = records.Count;
+            try
+            {
+                foreach (string line in File.ReadAllLines(path))
+                {
+                    string[] f = line.Split('\t');
+                    if (f.Length < 10)
+                    {
+                        continue;
+                    }
+                    Kind kind = (Kind)Enum.Parse(typeof(Kind), f[1]);
+                    if (kind == Kind.Portal && f[7] != "1")
+                    {
+                        continue;
+                    }
+                    int sub = Array.IndexOf(dungeonNames, f[9]);
+                    Restore(new Saved
+                    {
+                        Kind = kind,
+                        Sub = sub < 0 ? dungeonNames.Length - 1 : sub,
+                        X = Mathf.RoundToInt(F(f[2])),
+                        Y = Mathf.RoundToInt(F(f[3])),
+                        Z = Mathf.RoundToInt(F(f[4])),
+                        Visit = int.Parse(f[6], CultureInfo.InvariantCulture),
+                        Dismissed = f[7] == "1",
+                    });
+                }
+                File.Move(path, path + ".imported");
+                dirty = true;
+                PincessBridePlugin.Log.LogInfo("Imported " + (records.Count - before) + " pins from " + Path.GetFileName(path) + " into your character");
+            }
+            catch (Exception e)
+            {
+                PincessBridePlugin.Log.LogWarning("Could not import " + path + ": " + e.Message);
             }
         }
 
@@ -255,88 +355,48 @@ namespace PincessBride
             return sb.ToString();
         }
 
-        private static void Load()
-        {
-            if (!File.Exists(savePath))
-            {
-                return;
-            }
-            foreach (string line in File.ReadAllLines(savePath))
-            {
-                string[] f = line.Split('\t');
-                if (f.Length < 10)
-                {
-                    continue;
-                }
-                try
-                {
-                    Record r = new Record
-                    {
-                        Key = f[0],
-                        Kind = (Kind)Enum.Parse(typeof(Kind), f[1]),
-                        Pos = new Vector3(F(f[2]), F(f[3]), F(f[4])),
-                        Biome = int.Parse(f[5], CultureInfo.InvariantCulture),
-                        VisitDay = int.Parse(f[6], CultureInfo.InvariantCulture),
-                        Dismissed = f[7] == "1",
-                        Name = f[9],
-                    };
-                    // 0.1.0 test builds keyed objects by the game's object ID,
-                    // which changes every load and left duplicate pins behind.
-                    if (r.Key.StartsWith("Z:"))
-                    {
-                        r.Key = ObjectKey(r.Kind, r.Pos);
-                        dirty = true;
-                    }
-                    Record twin = r.Key.StartsWith("L:") ? null : FindNear(r.Kind, r.Pos, SamePlace);
-                    if (twin != null)
-                    {
-                        twin.Dismissed |= r.Dismissed;
-                        dirty = true;
-                        continue;
-                    }
-                    records[r.Key] = r;
-                }
-                catch (Exception e)
-                {
-                    PincessBridePlugin.Log.LogWarning("Skipped a saved pin: " + e.Message);
-                }
-            }
-        }
-
         private static float F(string s)
         {
             return float.Parse(s, CultureInfo.InvariantCulture);
         }
 
+        // Writes the list into your character, which the game saves with
+        // everything else about you. Portals are only kept if you deleted
+        // their pin; the rest come back from the world each time.
         internal static void Save()
         {
-            if (!dirty || savePath == null)
+            Player player = Player.m_localPlayer;
+            if (!dirty || dataKey == null || player == null)
             {
                 return;
             }
-            try
+            List<Saved> pins = new List<Saved>();
+            foreach (Record r in records.Values)
             {
-                StringBuilder sb = new StringBuilder();
-                foreach (Record r in records.Values)
+                if (r.Kind == Kind.Portal && !r.Dismissed)
                 {
-                    string id = "";
-                    sb.Append(r.Key).Append('\t').Append(r.Kind).Append('\t')
-                      .Append(r.Pos.x.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
-                      .Append(r.Pos.y.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
-                      .Append(r.Pos.z.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
-                      .Append(r.Biome.ToString(CultureInfo.InvariantCulture)).Append('\t')
-                      .Append(r.VisitDay.ToString(CultureInfo.InvariantCulture)).Append('\t')
-                      .Append(r.Dismissed ? "1" : "0").Append('\t')
-                      .Append(id).Append('\t')
-                      .Append((r.Name ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ')).Append('\n');
+                    continue;
                 }
-                File.WriteAllText(savePath, sb.ToString());
-                dirty = false;
+                pins.Add(new Saved
+                {
+                    Kind = r.Kind,
+                    Sub = r.Kind == Kind.Dungeon ? Math.Max(0, Array.IndexOf(dungeonNames, r.Name)) : 0,
+                    X = Mathf.RoundToInt(r.Pos.x),
+                    Y = Mathf.RoundToInt(r.Pos.y),
+                    Z = Mathf.RoundToInt(r.Pos.z),
+                    Visit = r.Kind == Kind.Dungeon ? r.VisitDay : -1,
+                    Dismissed = r.Dismissed,
+                });
             }
-            catch (Exception e)
+            if (pins.Count == 0)
             {
-                PincessBridePlugin.Log.LogError("Could not save pins: " + e.Message);
+                player.m_customData.Remove(dataKey);
             }
+            else
+            {
+                player.m_customData[dataKey] = Store.Encode(pins);
+            }
+            dirty = false;
         }
 
         // ---- What counts as what ----
@@ -388,10 +448,6 @@ namespace PincessBride
                 else if (mineable && (n.Contains("flametal") || n.Contains("meteorite") || Drops(go, "flametal")))
                 {
                     kind = Kind.Flametal;
-                }
-                else if (n.Contains("firehole"))
-                {
-                    kind = Kind.FireHole;
                 }
                 else
                 {
@@ -526,7 +582,7 @@ namespace PincessBride
                 }
             }
 
-            // Dungeons and tar pits, from the locations your game has loaded.
+            // Dungeons, tar pits and fire holes, from the locations your game has loaded.
             // Works the same on your own world and on a server.
             List<Location> locations = AllLocations();
             if (locations != null && !player.InInterior())
@@ -550,6 +606,11 @@ namespace PincessBride
                         kind = Kind.TarPit;
                         name = plainNames[Kind.TarPit];
                     }
+                    else if (prefab.ToLowerInvariant().Contains("firehole"))
+                    {
+                        kind = Kind.FireHole;
+                        name = plainNames[Kind.FireHole];
+                    }
                     else if (loc.m_hasInterior || DungeonName(prefab) != null)
                     {
                         kind = Kind.Dungeon;
@@ -563,7 +624,7 @@ namespace PincessBride
                     {
                         continue;
                     }
-                    string key = "L:" + Mathf.RoundToInt(pos.x) + "," + Mathf.RoundToInt(pos.z);
+                    string key = LocationKey(pos);
                     int biome = WorldGenerator.instance != null ? (int)WorldGenerator.instance.GetBiome(pos) : 0;
                     Add(new Record { Key = key, Kind = kind, Pos = pos, Name = name, Biome = biome });
                 }

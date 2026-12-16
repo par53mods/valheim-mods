@@ -368,7 +368,7 @@ MODS = [
                   "- **Chests** the world placed, not ones you built. The pin goes once the chest is empty. Chests inside dungeons are off by default (`ChestsInsideDungeons`).\n"
                   "- **Copper, silver, flametal, surtling fire holes, tar pits, leviathans and Mistlands giant skulls.** Ore pins go once the deposit is mined out.\n\n"
                   "Each kind has its own white symbol in its own colour, and the names use the game's own pin labels, so they look like pins you place yourself. Delete one with right-click and it stays deleted. "
-                  "The pins are not written into your map data. The mod keeps its own list in `BepInEx/config/PincessBride`, one file per world and character, so removing the mod removes its pins.\n\n"
+                  "The pins are not written into your map data. The mod keeps a short list in your character save, one entry per world, so the pins follow your character to any computer and removing the mod removes them.\n\n"
                   "Settings are in `com.parallel53.pincessbride.cfg`: `Radius` (60), `ChestsInsideDungeons` (off), one switch per kind under `Pins` (all on) and one colour per kind under `Colors`, plus `VisitedDungeon` (grey).\n\n"
                   "Not tested in game yet. On a server, portal pins are checked against what your game has loaded.",
         "background": (60, 40, 20),

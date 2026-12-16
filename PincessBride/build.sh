@@ -29,7 +29,7 @@ csc -nologo -noconfig -nostdlib+ -target:library -optimize+ -out:bin/PincessBrid
     -r:"$MANAGED/SoftReferenceableAssets.dll" \
     -r:"$CORE/BepInEx.dll" \
     -r:"$CORE/0Harmony.dll" \
-    PincessBride.cs Glyphs.cs
+    PincessBride.cs Glyphs.cs Store.cs
 
 if pgrep -x Valheim >/dev/null; then
     echo "Valheim is running. Built, but not installed."
