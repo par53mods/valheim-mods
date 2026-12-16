@@ -22,6 +22,7 @@ namespace PincessBride
 
         internal static ConfigEntry<float> Radius;
         internal static ConfigEntry<Color> VisitedColor;
+        internal static readonly Dictionary<Kind, ConfigEntry<Color>> Colors = new Dictionary<Kind, ConfigEntry<Color>>();
         internal static ConfigEntry<bool> ChestsInsideDungeons;
         internal static readonly Dictionary<Kind, ConfigEntry<bool>> Switches = new Dictionary<Kind, ConfigEntry<bool>>();
 
@@ -32,8 +33,8 @@ namespace PincessBride
             Radius = Config.Bind("General", "Radius", 60f, new ConfigDescription(
                 "How close, in metres, you need to come to something before it gets a pin. Past about 100 m the game may not have it loaded yet.",
                 new AcceptableValueRange<float>(10f, 150f)));
-            VisitedColor = Config.Bind("General", "VisitedDungeonColor", new Color(0.5f, 0.5f, 0.5f, 1f),
-                "Colour of a dungeon you have been inside since it last reset. Dungeons you have not been inside are white.");
+            VisitedColor = Config.Bind("Colors", "VisitedDungeon", new Color(0.5f, 0.5f, 0.5f, 1f),
+                "Colour of a dungeon you have been inside since it last reset.");
             ChestsInsideDungeons = Config.Bind("General", "ChestsInsideDungeons", false,
                 "Also pin chests inside dungeons. Off by default, since the dungeon already has a pin.");
 
@@ -48,8 +49,25 @@ namespace PincessBride
             Bind(Kind.Leviathan, "Leviathans", "Leviathans, mined for chitin.");
             Bind(Kind.GiantSkull, "GiantSkulls", "Giant skulls in the Mistlands.");
 
+            Paint(Kind.Dungeon, "Dungeon", 1f, 1f, 1f);
+            Paint(Kind.Portal, "Portal", 0.45f, 0.85f, 1f);
+            Paint(Kind.Chest, "Chest", 1f, 0.8f, 0.3f);
+            Paint(Kind.Copper, "Copper", 0.85f, 0.5f, 0.3f);
+            Paint(Kind.Silver, "Silver", 0.82f, 0.88f, 1f);
+            Paint(Kind.Flametal, "Flametal", 1f, 0.88f, 0.35f);
+            Paint(Kind.FireHole, "SurtlingFireHole", 1f, 0.3f, 0.25f);
+            Paint(Kind.TarPit, "TarPit", 0.75f, 0.55f, 0.95f);
+            Paint(Kind.Leviathan, "Leviathan", 0.45f, 0.95f, 0.75f);
+            Paint(Kind.GiantSkull, "GiantSkull", 1f, 0.72f, 0.82f);
+
             Config.SettingChanged += (s, e) => Pins.SettingsChanged();
             new Harmony("com.parallel53.pincessbride").PatchAll(typeof(Patches));
+        }
+
+        private void Paint(Kind kind, string key, float r, float g, float b)
+        {
+            string what = kind == Kind.Dungeon ? "a dungeon you have not been inside, or one that has reset" : key + " pins";
+            Colors[kind] = Config.Bind("Colors", key, new Color(r, g, b, 1f), "Colour of " + what + ".");
         }
 
         private void Bind(Kind kind, string key, string text)
@@ -816,23 +834,23 @@ namespace PincessBride
                 return;
             }
             int today = EnvMan.instance.GetDay();
-            Color visited = PincessBridePlugin.VisitedColor.Value;
             foreach (KeyValuePair<Minimap.PinData, Record> pair in byPin)
             {
                 Record r = pair.Value;
-                if (r.Kind != Kind.Dungeon)
-                {
-                    continue;
-                }
-                Color c = Visited(r, today) ? visited : Color.white;
+                bool visited = r.Kind == Kind.Dungeon && Visited(r, today);
+                ConfigEntry<Color> entry;
+                Color c = visited ? PincessBridePlugin.VisitedColor.Value
+                    : PincessBridePlugin.Colors.TryGetValue(r.Kind, out entry) ? entry.Value : Color.white;
                 Minimap.PinData pin = pair.Key;
                 if (pin.m_iconElement != null && pin.m_iconElement.color != c)
                 {
                     pin.m_iconElement.color = c;
                 }
-                if (pin.m_NamePinData != null && pin.m_NamePinData.PinNameText != null && pin.m_NamePinData.PinNameText.color != c)
+                // Names stay white like your own pins, except a visited dungeon's.
+                Color label = visited ? c : Color.white;
+                if (pin.m_NamePinData != null && pin.m_NamePinData.PinNameText != null && pin.m_NamePinData.PinNameText.color != label)
                 {
-                    pin.m_NamePinData.PinNameText.color = c;
+                    pin.m_NamePinData.PinNameText.color = label;
                 }
             }
         }
@@ -913,77 +931,32 @@ namespace PincessBride
 
         private static void BuildIcons()
         {
-            icons.Clear();
-            icons[Kind.Dungeon] = DoorwaySprite();
-            icons[Kind.Portal] = PieceIcon("portal_wood");
-            icons[Kind.Chest] = PieceIcon("piece_chest_wood");
-            icons[Kind.Copper] = ItemIcon("CopperOre");
-            icons[Kind.Silver] = ItemIcon("SilverOre");
-            icons[Kind.Flametal] = ItemIcon("FlametalOreNew") ?? ItemIcon("FlametalOre");
-            icons[Kind.FireHole] = ItemIcon("SurtlingCore");
-            icons[Kind.TarPit] = ItemIcon("Tar");
-            icons[Kind.Leviathan] = ItemIcon("Chitin");
-            icons[Kind.GiantSkull] = ItemIcon("SoftTissue");
-        }
-
-        private static Sprite ItemIcon(string name)
-        {
-            GameObject go = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(name) : null;
-            ItemDrop drop = go != null ? go.GetComponent<ItemDrop>() : null;
-            return drop != null ? drop.m_itemData.GetIcon() : null;
-        }
-
-        private static Sprite PieceIcon(string name)
-        {
-            GameObject go = ZNetScene.instance.GetPrefab(name);
-            Piece piece = go != null ? go.GetComponent<Piece>() : null;
-            return piece != null ? piece.m_icon : null;
-        }
-
-        private static Sprite doorway;
-
-        // A plain white arched doorway, so a dungeon pin can be drawn white or grey.
-        private static Sprite DoorwaySprite()
-        {
-            if (doorway != null)
+            if (icons.Count > 0)
             {
-                return doorway;
+                return;
             }
-            const int size = 64;
+            foreach (Kind kind in Enum.GetValues(typeof(Kind)))
+            {
+                icons[kind] = GlyphSprite(kind);
+            }
+        }
+
+        private static Sprite GlyphSprite(Kind kind)
+        {
+            float[] alpha = Glyphs.Render(kind);
+            int size = Glyphs.Size;
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
-            Color clear = new Color(1f, 1f, 1f, 0f);
-            for (int y = 0; y < size; y++)
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color[] pixels = new Color[size * size];
+            for (int i = 0; i < pixels.Length; i++)
             {
-                for (int x = 0; x < size; x++)
-                {
-                    float px = x + 0.5f;
-                    float py = y + 0.5f;
-                    bool outer = Arch(px, py, 32f, 6f, 36f, 22f);
-                    bool inner = Arch(px, py, 32f, 6f, 36f, 12f);
-                    bool ground = py >= 2f && py < 8f && px >= 4f && px < 60f;
-                    tex.SetPixel(x, y, (outer && !inner) || ground ? Color.white : clear);
-                }
+                pixels[i] = new Color(1f, 1f, 1f, alpha[i]);
             }
+            tex.SetPixels(pixels);
             tex.Apply();
-            doorway = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            return doorway;
-        }
-
-        // A rectangle from bottom to springLine, topped by a half circle.
-        private static bool Arch(float x, float y, float cx, float bottom, float springLine, float halfWidth)
-        {
-            if (y < bottom)
-            {
-                return false;
-            }
-            if (y <= springLine)
-            {
-                return Mathf.Abs(x - cx) <= halfWidth;
-            }
-            float dx = x - cx;
-            float dy = y - springLine;
-            return dx * dx + dy * dy <= halfWidth * halfWidth;
+            UnityEngine.Object.DontDestroyOnLoad(tex);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
     }
 }
