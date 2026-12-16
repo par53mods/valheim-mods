@@ -1,0 +1,989 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using BepInEx;
+using BepInEx.Configuration;
+using HarmonyLib;
+using UnityEngine;
+
+namespace PincessBride
+{
+    // Pins the few things worth finding again: dungeons, your portals, world
+    // chests and a short list of resources. Pins are not saved into the game's
+    // map data. The mod keeps its own record per world and character, in
+    // BepInEx/config/PincessBride, and draws pins from it each time a world loads.
+    [BepInPlugin("com.parallel53.pincessbride", "PincessBride", "0.1.0")]
+    public class PincessBridePlugin : BaseUnityPlugin
+    {
+        internal static BepInEx.Logging.ManualLogSource Log;
+        internal static PincessBridePlugin Instance;
+
+        internal static ConfigEntry<float> Radius;
+        internal static ConfigEntry<Color> VisitedColor;
+        internal static ConfigEntry<bool> ChestsInsideDungeons;
+        internal static readonly Dictionary<Kind, ConfigEntry<bool>> Switches = new Dictionary<Kind, ConfigEntry<bool>>();
+
+        private void Awake()
+        {
+            Log = Logger;
+            Instance = this;
+            Radius = Config.Bind("General", "Radius", 60f, new ConfigDescription(
+                "How close, in metres, you need to come to something before it gets a pin. Past about 100 m the game may not have it loaded yet.",
+                new AcceptableValueRange<float>(10f, 150f)));
+            VisitedColor = Config.Bind("General", "VisitedDungeonColor", new Color(0.5f, 0.5f, 0.5f, 1f),
+                "Colour of a dungeon you have been inside since it last reset. Dungeons you have not been inside are white.");
+            ChestsInsideDungeons = Config.Bind("General", "ChestsInsideDungeons", false,
+                "Also pin chests inside dungeons. Off by default, since the dungeon already has a pin.");
+
+            Bind(Kind.Dungeon, "Dungeons", "Dungeon and cave entrances: burial chambers, troll caves, sunken crypts, frost caves, infested mines and the rest.");
+            Bind(Kind.Portal, "Portals", "Portals you built, named with their tag. A pin goes when its portal does.");
+            Bind(Kind.Chest, "Chests", "Chests the world placed. A pin goes once the chest is empty.");
+            Bind(Kind.Copper, "Copper", "Copper deposits.");
+            Bind(Kind.Silver, "Silver", "Silver veins.");
+            Bind(Kind.Flametal, "Flametal", "Flametal ore.");
+            Bind(Kind.FireHole, "SurtlingFireHoles", "Swamp fire holes that spawn surtlings.");
+            Bind(Kind.TarPit, "TarPits", "Tar pits.");
+            Bind(Kind.Leviathan, "Leviathans", "Leviathans, mined for chitin.");
+            Bind(Kind.GiantSkull, "GiantSkulls", "Giant skulls in the Mistlands.");
+
+            Config.SettingChanged += (s, e) => Pins.SettingsChanged();
+            new Harmony("com.parallel53.pincessbride").PatchAll(typeof(Patches));
+        }
+
+        private void Bind(Kind kind, string key, string text)
+        {
+            Switches[kind] = Config.Bind("Pins", key, true, text);
+        }
+
+        private void Update()
+        {
+            Pins.Tick();
+        }
+
+        private void OnApplicationQuit()
+        {
+            Pins.Save();
+        }
+
+        internal static bool On(Kind kind)
+        {
+            ConfigEntry<bool> entry;
+            return Switches.TryGetValue(kind, out entry) && entry.Value;
+        }
+    }
+
+    internal enum Kind { Dungeon, Portal, Chest, Copper, Silver, Flametal, FireHole, TarPit, Leviathan, GiantSkull }
+
+    internal class Record
+    {
+        public string Key;
+        public Kind Kind;
+        public Vector3 Pos;
+        public string Name;
+        public int Biome;
+        public int VisitDay = -1;
+        public bool Dismissed;
+        public ZDOID Zdo = ZDOID.None;
+        public int Missing;
+        public Minimap.PinData Pin;
+        public string PinName;
+    }
+
+    internal static class Patches
+    {
+        [HarmonyPatch(typeof(Minimap), "UpdatePins")]
+        [HarmonyPostfix]
+        private static void UpdatePinsPostfix()
+        {
+            Pins.Recolour();
+        }
+
+        // A pin you delete on the map stays deleted.
+        [HarmonyPatch(typeof(Minimap), "RemovePin", new[] { typeof(Minimap.PinData) })]
+        [HarmonyPrefix]
+        private static void RemovePinPrefix(Minimap.PinData pin)
+        {
+            Pins.PinRemoved(pin);
+        }
+    }
+
+    internal static class Pins
+    {
+        private const float ScanInterval = 1f;
+        private const float PortalInterval = 3f;
+        private const float SaveInterval = 10f;
+
+        private static readonly AccessTools.FieldRef<ZNetScene, Dictionary<ZDO, ZNetView>> SceneInstances =
+            AccessTools.FieldRefAccess<ZNetScene, Dictionary<ZDO, ZNetView>>("m_instances");
+        private static readonly AccessTools.FieldRef<List<Location>> AllLocations =
+            AccessTools.StaticFieldRefAccess<List<Location>>(AccessTools.Field(typeof(Location), "s_allLocations"));
+        private static readonly AccessTools.FieldRef<Minimap, List<Minimap.PinData>> MapPins =
+            AccessTools.FieldRefAccess<Minimap, List<Minimap.PinData>>("m_pins");
+
+        private static readonly Dictionary<string, Record> records = new Dictionary<string, Record>();
+        private static readonly Dictionary<Minimap.PinData, Record> byPin = new Dictionary<Minimap.PinData, Record>();
+        private static readonly Dictionary<int, Kind> kindByPrefab = new Dictionary<int, Kind>();
+        private static readonly HashSet<int> portalPrefabs = new HashSet<int>();
+            private static readonly Dictionary<Kind, Sprite> icons = new Dictionary<Kind, Sprite>();
+        private static readonly List<ZDO> zdoBuffer = new List<ZDO>();
+
+        private static Minimap boundMinimap;
+        private static string session;
+        private static string savePath;
+        private static bool dirty;
+        private static bool removingOurs;
+        private static bool settingsChanged;
+        private static float nextScan, nextPortals, nextSave, nextRossRead;
+
+        private static bool rossRespawn;
+        private static int rossDays;
+
+        internal static void SettingsChanged()
+        {
+            settingsChanged = true;
+        }
+
+        internal static void Tick()
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || Minimap.instance == null || ZNet.instance == null || ZNetScene.instance == null ||
+                ZoneSystem.instance == null || ZDOMan.instance == null || EnvMan.instance == null || Game.instance == null)
+            {
+                return;
+            }
+
+            string key = ZNet.instance.GetWorldName() + "_" + Game.instance.GetPlayerProfile().GetPlayerID();
+            if (Minimap.instance != boundMinimap || key != session)
+            {
+                Save();
+                Begin(key);
+            }
+
+            float now = Time.time;
+            if (now >= nextRossRead)
+            {
+                nextRossRead = now + 30f;
+                ReadRossQoL();
+            }
+            if (now >= nextScan)
+            {
+                nextScan = now + ScanInterval;
+                try
+                {
+                    Scan(player);
+                }
+                catch (Exception e)
+                {
+                    PincessBridePlugin.Log.LogError("Scan failed: " + e);
+                }
+            }
+            if (now >= nextPortals)
+            {
+                nextPortals = now + PortalInterval;
+                try
+                {
+                    ScanPortals(player);
+                }
+                catch (Exception e)
+                {
+                    PincessBridePlugin.Log.LogError("Portal scan failed: " + e);
+                }
+            }
+            if (settingsChanged)
+            {
+                settingsChanged = false;
+                foreach (Record r in records.Values)
+                {
+                    Refresh(r);
+                }
+            }
+            if (dirty && now >= nextSave)
+            {
+                nextSave = now + SaveInterval;
+                Save();
+            }
+        }
+
+        // ---- Session ----
+
+        private static void Begin(string key)
+        {
+            boundMinimap = Minimap.instance;
+            session = key;
+            records.Clear();
+            byPin.Clear();
+            BuildPrefabKinds();
+            BuildIcons();
+
+            string dir = Path.Combine(Paths.ConfigPath, "PincessBride");
+            Directory.CreateDirectory(dir);
+            savePath = Path.Combine(dir, Sanitize(key) + ".txt");
+            Load();
+            foreach (Record r in records.Values)
+            {
+                Refresh(r);
+            }
+            dirty = false;
+        }
+
+        private static string Sanitize(string s)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (char c in s)
+            {
+                sb.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');
+            }
+            return sb.ToString();
+        }
+
+        private static void Load()
+        {
+            if (!File.Exists(savePath))
+            {
+                return;
+            }
+            foreach (string line in File.ReadAllLines(savePath))
+            {
+                string[] f = line.Split('\t');
+                if (f.Length < 10)
+                {
+                    continue;
+                }
+                try
+                {
+                    Record r = new Record
+                    {
+                        Key = f[0],
+                        Kind = (Kind)Enum.Parse(typeof(Kind), f[1]),
+                        Pos = new Vector3(F(f[2]), F(f[3]), F(f[4])),
+                        Biome = int.Parse(f[5], CultureInfo.InvariantCulture),
+                        VisitDay = int.Parse(f[6], CultureInfo.InvariantCulture),
+                        Dismissed = f[7] == "1",
+                        Name = f[9],
+                    };
+                    string[] id = f[8].Split(':');
+                    if (id.Length == 2)
+                    {
+                        r.Zdo = new ZDOID(long.Parse(id[0], CultureInfo.InvariantCulture), uint.Parse(id[1], CultureInfo.InvariantCulture));
+                    }
+                    records[r.Key] = r;
+                }
+                catch (Exception e)
+                {
+                    PincessBridePlugin.Log.LogWarning("Skipped a saved pin: " + e.Message);
+                }
+            }
+        }
+
+        private static float F(string s)
+        {
+            return float.Parse(s, CultureInfo.InvariantCulture);
+        }
+
+        internal static void Save()
+        {
+            if (!dirty || savePath == null)
+            {
+                return;
+            }
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                foreach (Record r in records.Values)
+                {
+                    string id = r.Zdo.IsNone() ? "" : r.Zdo.UserID.ToString(CultureInfo.InvariantCulture) + ":" + r.Zdo.ID.ToString(CultureInfo.InvariantCulture);
+                    sb.Append(r.Key).Append('\t').Append(r.Kind).Append('\t')
+                      .Append(r.Pos.x.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
+                      .Append(r.Pos.y.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
+                      .Append(r.Pos.z.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
+                      .Append(r.Biome.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                      .Append(r.VisitDay.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                      .Append(r.Dismissed ? "1" : "0").Append('\t')
+                      .Append(id).Append('\t')
+                      .Append((r.Name ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ')).Append('\n');
+                }
+                File.WriteAllText(savePath, sb.ToString());
+                dirty = false;
+            }
+            catch (Exception e)
+            {
+                PincessBridePlugin.Log.LogError("Could not save pins: " + e.Message);
+            }
+        }
+
+        // ---- What counts as what ----
+
+        private static void BuildPrefabKinds()
+        {
+            kindByPrefab.Clear();
+            portalPrefabs.Clear();
+            List<string> found = new List<string>();
+            foreach (GameObject go in ZNetScene.instance.m_prefabs)
+            {
+                if (go == null)
+                {
+                    continue;
+                }
+                string n = go.name.ToLowerInvariant();
+                if (go.GetComponent<TeleportWorld>() != null)
+                {
+                    portalPrefabs.Add(go.name.GetStableHashCode());
+                    found.Add("Portal: " + go.name);
+                    continue;
+                }
+                if (go.GetComponent<ItemDrop>() != null)
+                {
+                    continue;
+                }
+                bool mineable = go.GetComponent<MineRock5>() != null || go.GetComponent<MineRock>() != null || go.GetComponent<Destructible>() != null;
+                Kind kind;
+                if (go.GetComponent<Container>() != null && n.Contains("chest"))
+                {
+                    kind = Kind.Chest;
+                }
+                else if (n.StartsWith("leviathan") && !n.Contains("lava"))
+                {
+                    kind = Kind.Leviathan;
+                }
+                else if (n.Contains("giant") && n.Contains("skull"))
+                {
+                    kind = Kind.GiantSkull;
+                }
+                else if (n.Contains("silvervein") || (mineable && Drops(go, "silverore")))
+                {
+                    kind = Kind.Silver;
+                }
+                else if (mineable && (n.Contains("copper") || Drops(go, "copperore")))
+                {
+                    kind = Kind.Copper;
+                }
+                else if (mineable && (n.Contains("flametal") || n.Contains("meteorite") || Drops(go, "flametal")))
+                {
+                    kind = Kind.Flametal;
+                }
+                else if (n.Contains("firehole"))
+                {
+                    kind = Kind.FireHole;
+                }
+                else
+                {
+                    continue;
+                }
+                kindByPrefab[go.name.GetStableHashCode()] = kind;
+                found.Add(kind + ": " + go.name);
+            }
+            PincessBridePlugin.Log.LogInfo("Pinning these objects: " + string.Join(", ", found.ToArray()));
+        }
+
+        // True if mining it drops an item whose name contains the text, looking
+        // through what a deposit turns into when first hit.
+        private static bool Drops(GameObject go, string item)
+        {
+            for (int depth = 0; go != null && depth < 3; depth++)
+            {
+                MineRock5 rock5 = go.GetComponent<MineRock5>();
+                MineRock rock = go.GetComponent<MineRock>();
+                DropTable table = rock5 != null ? rock5.m_dropItems : rock != null ? rock.m_dropItems : null;
+                if (table != null && table.m_drops != null)
+                {
+                    foreach (DropTable.DropData drop in table.m_drops)
+                    {
+                        if (drop.m_item != null && drop.m_item.name.ToLowerInvariant().Contains(item))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                Destructible destructible = go.GetComponent<Destructible>();
+                go = destructible != null ? destructible.m_spawnWhenDestroyed : null;
+            }
+            return false;
+        }
+
+        private static string DungeonName(string prefab)
+        {
+            string n = prefab.ToLowerInvariant();
+            if (n.Contains("sunkencrypt")) return "Sunken Crypt";
+            if (n.Contains("hildir_crypt")) return "Smouldering Tomb";
+            if (n.Contains("hildir_cave")) return "Howling Cavern";
+            if (n.Contains("crypt")) return "Burial Chamber";
+            if (n.Contains("trollcave")) return "Troll Cave";
+            if (n.Contains("mountaincave")) return "Frost Cave";
+            if (n.Contains("dvergrtownentrance")) return "Infested Mine";
+            if (n.Contains("dvergrbossentrance")) return "Queen's Lair";
+            if (n.Contains("morgen")) return "Putrid Hole";
+            return null;
+        }
+
+        private static readonly Dictionary<Kind, string> plainNames = new Dictionary<Kind, string>
+        {
+            { Kind.Chest, "Chest" },
+            { Kind.Copper, "Copper" },
+            { Kind.Silver, "Silver" },
+            { Kind.Flametal, "Flametal" },
+            { Kind.FireHole, "Fire hole" },
+            { Kind.TarPit, "Tar pit" },
+            { Kind.Leviathan, "Leviathan" },
+            { Kind.GiantSkull, "Giant skull" },
+        };
+
+        // Within this many metres, a second one of the same kind shares the first one's pin.
+        private static float Spacing(Kind kind)
+        {
+            switch (kind)
+            {
+                case Kind.Copper:
+                case Kind.Silver:
+                case Kind.Flametal:
+                    return 20f;
+                case Kind.FireHole:
+                    return 10f;
+                case Kind.Leviathan:
+                case Kind.GiantSkull:
+                    return 30f;
+                default:
+                    return 0f;
+            }
+        }
+
+        // ---- Scanning ----
+
+        // Loading your map, and some console commands, clear the pin list
+        // without going through RemovePin. Puts back any of ours that went.
+        private static void RestoreClearedPins()
+        {
+            List<Minimap.PinData> live = MapPins(Minimap.instance);
+            if (live == null)
+            {
+                return;
+            }
+            HashSet<Minimap.PinData> present = new HashSet<Minimap.PinData>(live);
+            foreach (Record r in records.Values)
+            {
+                if (r.Pin != null && !present.Contains(r.Pin))
+                {
+                    byPin.Remove(r.Pin);
+                    r.Pin = null;
+                    Refresh(r);
+                }
+            }
+        }
+
+        private static void Scan(Player player)
+        {
+            RestoreClearedPins();
+            Vector3 me = player.transform.position;
+            float radius = PincessBridePlugin.Radius.Value;
+            int today = EnvMan.instance.GetDay();
+
+            // Inside a dungeon: stamp the nearest dungeon as visited today.
+            if (player.InInterior())
+            {
+                Record nearest = null;
+                float best = 300f;
+                foreach (Record r in records.Values)
+                {
+                    if (r.Kind != Kind.Dungeon) continue;
+                    float d = FlatDistance(r.Pos, me);
+                    if (d < best)
+                    {
+                        best = d;
+                        nearest = r;
+                    }
+                }
+                if (nearest != null && nearest.VisitDay != today)
+                {
+                    nearest.VisitDay = today;
+                    dirty = true;
+                }
+            }
+
+            // Dungeons and tar pits, from the locations your game has loaded.
+            // Works the same on your own world and on a server.
+            List<Location> locations = AllLocations();
+            if (locations != null && !player.InInterior())
+            {
+                foreach (Location loc in locations)
+                {
+                    if (loc == null)
+                    {
+                        continue;
+                    }
+                    Vector3 pos = loc.transform.position;
+                    if (FlatDistance(pos, me) > radius)
+                    {
+                        continue;
+                    }
+                    string prefab = Utils.GetPrefabName(loc.gameObject);
+                    Kind kind;
+                    string name;
+                    if (prefab.ToLowerInvariant().Contains("tarpit"))
+                    {
+                        kind = Kind.TarPit;
+                        name = plainNames[Kind.TarPit];
+                    }
+                    else if (loc.m_hasInterior || DungeonName(prefab) != null)
+                    {
+                        kind = Kind.Dungeon;
+                        name = DungeonName(prefab) ?? "Dungeon";
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                    if (NearLocation(kind, pos))
+                    {
+                        continue;
+                    }
+                    string key = "L:" + Mathf.RoundToInt(pos.x) + "," + Mathf.RoundToInt(pos.z);
+                    int biome = WorldGenerator.instance != null ? (int)WorldGenerator.instance.GetBiome(pos) : 0;
+                    Add(new Record { Key = key, Kind = kind, Pos = pos, Name = name, Biome = biome });
+                }
+            }
+
+            // Loaded objects: chests and resources.
+            Dictionary<ZDO, ZNetView> instances = SceneInstances(ZNetScene.instance);
+            if (instances == null)
+            {
+                return;
+            }
+            foreach (KeyValuePair<ZDO, ZNetView> pair in instances)
+            {
+                ZDO zdo = pair.Key;
+                Kind kind;
+                if (zdo == null || pair.Value == null || !kindByPrefab.TryGetValue(zdo.GetPrefab(), out kind))
+                {
+                    continue;
+                }
+                Vector3 pos = zdo.GetPosition();
+                if (Vector3.Distance(pos, me) > radius)
+                {
+                    continue;
+                }
+                string key = "Z:" + zdo.m_uid.UserID + ":" + zdo.m_uid.ID;
+
+                if (kind == Kind.Chest)
+                {
+                    if (zdo.GetLong(ZDOVars.s_creator, 0L) != 0L)
+                    {
+                        continue;
+                    }
+                    if (pos.y > 3000f && !PincessBridePlugin.ChestsInsideDungeons.Value)
+                    {
+                        continue;
+                    }
+                    Container container = pair.Value.GetComponent<Container>();
+                    if (container == null || container.GetInventory() == null)
+                    {
+                        continue;
+                    }
+                    bool empty = container.GetInventory().NrOfItems() == 0;
+                    Record existing;
+                    if (records.TryGetValue(key, out existing))
+                    {
+                        if (empty && zdo.GetBool(ZDOVars.s_addedDefaultItems, false))
+                        {
+                            Forget(existing);
+                        }
+                    }
+                    else if (!empty)
+                    {
+                        Add(new Record { Key = key, Kind = kind, Pos = pos, Name = plainNames[kind], Zdo = zdo.m_uid });
+                    }
+                    continue;
+                }
+
+                if (records.ContainsKey(key) || NearSameKind(kind, pos))
+                {
+                    continue;
+                }
+                Add(new Record { Key = key, Kind = kind, Pos = pos, Name = plainNames[kind], Zdo = zdo.m_uid });
+            }
+
+            // Objects that are gone: mined out, broken or destroyed. Only checked
+            // close by, where the game is sure to have them loaded, and only
+            // after a few scans in a row, so a slow load is not mistaken for one.
+            List<Record> gone = null;
+            foreach (Record r in records.Values)
+            {
+                if (r.Zdo.IsNone() || r.Kind == Kind.Portal || Vector3.Distance(r.Pos, me) > 40f)
+                {
+                    continue;
+                }
+                if (ZDOMan.instance.GetZDO(r.Zdo) != null)
+                {
+                    r.Missing = 0;
+                    continue;
+                }
+                if (++r.Missing >= 3)
+                {
+                    (gone = gone ?? new List<Record>()).Add(r);
+                }
+            }
+            if (gone != null)
+            {
+                foreach (Record r in gone)
+                {
+                    Forget(r);
+                }
+            }
+        }
+
+        // Your portals, from the game's list of every portal in the world,
+        // which servers send to every player.
+        private static void ScanPortals(Player player)
+        {
+            long me = Game.instance.GetPlayerProfile().GetPlayerID();
+            HashSet<string> seen = new HashSet<string>();
+            zdoBuffer.Clear();
+            foreach (List<ZDO> sector in ZDOMan.instance.GetPortals().Values)
+            {
+                zdoBuffer.AddRange(sector);
+            }
+            {
+                foreach (ZDO zdo in zdoBuffer)
+                {
+                    if (zdo == null || !portalPrefabs.Contains(zdo.GetPrefab()) || zdo.GetLong(ZDOVars.s_creator, 0L) != me)
+                    {
+                        continue;
+                    }
+                    string key = "Z:" + zdo.m_uid.UserID + ":" + zdo.m_uid.ID;
+                    seen.Add(key);
+                    string tag = zdo.GetString(ZDOVars.s_tag, "");
+                    string name = string.IsNullOrEmpty(tag) ? "Portal" : tag;
+                    Record r;
+                    if (!records.TryGetValue(key, out r))
+                    {
+                        Add(new Record { Key = key, Kind = Kind.Portal, Pos = zdo.GetPosition(), Name = name, Zdo = zdo.m_uid });
+                    }
+                    else if (r.Name != name || (r.Pos - zdo.GetPosition()).sqrMagnitude > 1f)
+                    {
+                        r.Name = name;
+                        r.Pos = zdo.GetPosition();
+                        dirty = true;
+                        Refresh(r);
+                    }
+                }
+            }
+
+            List<Record> gone = null;
+            Vector3 mine = player.transform.position;
+            foreach (Record r in records.Values)
+            {
+                if (r.Kind != Kind.Portal || seen.Contains(r.Key))
+                {
+                    continue;
+                }
+                // The world's portal list is complete on your own world. On a
+                // server, only drop a pin once you are close enough to be sure.
+                if (ZNet.instance.IsServer() || Vector3.Distance(r.Pos, mine) < 40f)
+                {
+                    (gone = gone ?? new List<Record>()).Add(r);
+                }
+            }
+            if (gone != null)
+            {
+                foreach (Record r in gone)
+                {
+                    Forget(r);
+                }
+            }
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static bool NearLocation(Kind kind, Vector3 pos)
+        {
+            foreach (Record r in records.Values)
+            {
+                if (r.Kind == kind && r.Key.StartsWith("L:") && FlatDistance(r.Pos, pos) < 5f)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool NearSameKind(Kind kind, Vector3 pos)
+        {
+            float spacing = Spacing(kind);
+            if (spacing <= 0f)
+            {
+                return false;
+            }
+            foreach (Record r in records.Values)
+            {
+                if (r.Kind == kind && Vector3.Distance(r.Pos, pos) < spacing)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // ---- Records and pins ----
+
+        private static void Add(Record r)
+        {
+            records[r.Key] = r;
+            dirty = true;
+            Refresh(r);
+        }
+
+        private static void Forget(Record r)
+        {
+            DropPin(r);
+            records.Remove(r.Key);
+            dirty = true;
+        }
+
+        // Makes the map match the record: a pin if its kind is switched on and
+        // you have not deleted it, with the record's current name.
+        private static void Refresh(Record r)
+        {
+            bool want = !r.Dismissed && PincessBridePlugin.On(r.Kind);
+            if (!want)
+            {
+                DropPin(r);
+                return;
+            }
+            if (r.Pin != null && (r.PinName != r.Name || (r.Pin.m_pos - r.Pos).sqrMagnitude > 1f))
+            {
+                DropPin(r);
+            }
+            if (r.Pin == null && Minimap.instance != null)
+            {
+                Minimap.PinData pin = Minimap.instance.AddPin(r.Pos, Minimap.PinType.Icon3, r.Name, false, false, 0L);
+                Sprite icon;
+                if (icons.TryGetValue(r.Kind, out icon) && icon != null)
+                {
+                    pin.m_icon = icon;
+                }
+                r.Pin = pin;
+                r.PinName = r.Name;
+                byPin[pin] = r;
+            }
+        }
+
+        private static void DropPin(Record r)
+        {
+            if (r.Pin == null)
+            {
+                return;
+            }
+            byPin.Remove(r.Pin);
+            if (Minimap.instance != null)
+            {
+                removingOurs = true;
+                try
+                {
+                    Minimap.instance.RemovePin(r.Pin);
+                }
+                finally
+                {
+                    removingOurs = false;
+                }
+            }
+            r.Pin = null;
+        }
+
+        internal static void PinRemoved(Minimap.PinData pin)
+        {
+            Record r;
+            if (removingOurs || pin == null || !byPin.TryGetValue(pin, out r))
+            {
+                return;
+            }
+            byPin.Remove(pin);
+            r.Pin = null;
+            r.Dismissed = true;
+            dirty = true;
+        }
+
+        // ---- Colour ----
+
+        internal static void Recolour()
+        {
+            if (byPin.Count == 0 || EnvMan.instance == null)
+            {
+                return;
+            }
+            int today = EnvMan.instance.GetDay();
+            Color visited = PincessBridePlugin.VisitedColor.Value;
+            foreach (KeyValuePair<Minimap.PinData, Record> pair in byPin)
+            {
+                Record r = pair.Value;
+                if (r.Kind != Kind.Dungeon)
+                {
+                    continue;
+                }
+                Color c = Visited(r, today) ? visited : Color.white;
+                Minimap.PinData pin = pair.Key;
+                if (pin.m_iconElement != null && pin.m_iconElement.color != c)
+                {
+                    pin.m_iconElement.color = c;
+                }
+                if (pin.m_NamePinData != null && pin.m_NamePinData.PinNameText != null && pin.m_NamePinData.PinNameText.color != c)
+                {
+                    pin.m_NamePinData.PinNameText.color = c;
+                }
+            }
+        }
+
+        // Visited: you have been inside, and it has not reset since. RossQoL
+        // resets a dungeon RespawnDays after your last visit, once the boss of
+        // its biome is dead. Without RossQoL a dungeon never resets.
+        private static bool Visited(Record r, int today)
+        {
+            if (r.VisitDay < 0)
+            {
+                return false;
+            }
+            if (!rossRespawn || rossDays <= 0)
+            {
+                return true;
+            }
+            string boss = BossKey((Heightmap.Biome)r.Biome);
+            if (boss == null || ZoneSystem.instance == null || !ZoneSystem.instance.GetGlobalKey(boss))
+            {
+                return true;
+            }
+            return today - r.VisitDay < rossDays;
+        }
+
+        private static string BossKey(Heightmap.Biome biome)
+        {
+            if ((biome & Heightmap.Biome.Mistlands) != 0) return "defeated_queen";
+            if ((biome & Heightmap.Biome.Mountain) != 0) return "defeated_dragon";
+            if ((biome & Heightmap.Biome.Swamp) != 0) return "defeated_bonemass";
+            if ((biome & Heightmap.Biome.BlackForest) != 0) return "defeated_gdking";
+            return null;
+        }
+
+        private static void ReadRossQoL()
+        {
+            rossRespawn = false;
+            rossDays = 0;
+            string path = Path.Combine(Paths.ConfigPath, "com.rossdwest.rossqol.cfg");
+            if (!File.Exists(path) || !RossQoLLoaded())
+            {
+                return;
+            }
+            try
+            {
+                foreach (string raw in File.ReadAllLines(path))
+                {
+                    string line = raw.Trim();
+                    if (line.StartsWith("DungeonRespawn ="))
+                    {
+                        rossRespawn = line.Substring("DungeonRespawn =".Length).Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+                    }
+                    else if (line.StartsWith("RespawnDays ="))
+                    {
+                        int.TryParse(line.Substring("RespawnDays =".Length).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out rossDays);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                PincessBridePlugin.Log.LogWarning("Could not read RossQoL's settings: " + e.Message);
+            }
+        }
+
+        private static bool RossQoLLoaded()
+        {
+            foreach (BepInEx.PluginInfo info in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
+            {
+                if (info.Metadata.Name != null && info.Metadata.Name.IndexOf("RossQoL", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // ---- Icons ----
+
+        private static void BuildIcons()
+        {
+            icons.Clear();
+            icons[Kind.Dungeon] = DoorwaySprite();
+            icons[Kind.Portal] = PieceIcon("portal_wood");
+            icons[Kind.Chest] = PieceIcon("piece_chest_wood");
+            icons[Kind.Copper] = ItemIcon("CopperOre");
+            icons[Kind.Silver] = ItemIcon("SilverOre");
+            icons[Kind.Flametal] = ItemIcon("FlametalOreNew") ?? ItemIcon("FlametalOre");
+            icons[Kind.FireHole] = ItemIcon("SurtlingCore");
+            icons[Kind.TarPit] = ItemIcon("Tar");
+            icons[Kind.Leviathan] = ItemIcon("Chitin");
+            icons[Kind.GiantSkull] = ItemIcon("SoftTissue");
+        }
+
+        private static Sprite ItemIcon(string name)
+        {
+            GameObject go = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(name) : null;
+            ItemDrop drop = go != null ? go.GetComponent<ItemDrop>() : null;
+            return drop != null ? drop.m_itemData.GetIcon() : null;
+        }
+
+        private static Sprite PieceIcon(string name)
+        {
+            GameObject go = ZNetScene.instance.GetPrefab(name);
+            Piece piece = go != null ? go.GetComponent<Piece>() : null;
+            return piece != null ? piece.m_icon : null;
+        }
+
+        private static Sprite doorway;
+
+        // A plain white arched doorway, so a dungeon pin can be drawn white or grey.
+        private static Sprite DoorwaySprite()
+        {
+            if (doorway != null)
+            {
+                return doorway;
+            }
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            Color clear = new Color(1f, 1f, 1f, 0f);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = x + 0.5f;
+                    float py = y + 0.5f;
+                    bool outer = Arch(px, py, 32f, 6f, 36f, 22f);
+                    bool inner = Arch(px, py, 32f, 6f, 36f, 12f);
+                    bool ground = py >= 2f && py < 8f && px >= 4f && px < 60f;
+                    tex.SetPixel(x, y, (outer && !inner) || ground ? Color.white : clear);
+                }
+            }
+            tex.Apply();
+            doorway = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return doorway;
+        }
+
+        // A rectangle from bottom to springLine, topped by a half circle.
+        private static bool Arch(float x, float y, float cx, float bottom, float springLine, float halfWidth)
+        {
+            if (y < bottom)
+            {
+                return false;
+            }
+            if (y <= springLine)
+            {
+                return Mathf.Abs(x - cx) <= halfWidth;
+            }
+            float dx = x - cx;
+            float dy = y - springLine;
+            return dx * dx + dy * dy <= halfWidth * halfWidth;
+        }
+    }
+}

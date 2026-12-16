@@ -1,0 +1,5 @@
+# Changelog
+
+## 0.1.0 (2026-12-15)
+
+- First release: pins dungeons, your portals, world chests, copper, silver, flametal, surtling fire holes, tar pits, leviathans and Mistlands giant skulls as you come near them. Dungeons turn grey once you have been inside, and white again when RossQoL resets them. Chest pins go once the chest is empty, ore pins once the deposit is mined out, and portal pins follow renames and removals.

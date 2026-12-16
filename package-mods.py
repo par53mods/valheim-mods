@@ -356,6 +356,42 @@ MODS = [
             "................",
         ],
     },
+    {
+        "name": "PincessBride",
+        "folder": "PincessBride",
+        "version": "0.1.0",
+        "description": "A treasure map with only what matters: dungeons, your portals, unlooted chests and a few ores. Dungeons you have been inside since they last reset turn grey.",
+        "readme": "Pins things on your map as you come within 60 m of them (`Radius`). It pins only a short list, and each kind has its own switch:\n\n"
+                  "- **Dungeons**: burial chambers, troll caves, sunken crypts, frost caves, infested mines and other dungeon entrances. "
+                  "A dungeon is white until you go inside, then grey. If you use RossQoL with `DungeonRespawn` on, it turns white again once RossQoL's `RespawnDays` have passed since your visit and the boss of its biome is dead, which is when RossQoL rebuilds it. RossQoL never rebuilds a dungeon with something built inside, but this mod still turns it white.\n"
+                  "- **Portals** you built, named with their tag. Renaming a portal renames its pin, and the pin goes when the portal does.\n"
+                  "- **Chests** the world placed, not ones you built. The pin goes once the chest is empty. Chests inside dungeons are off by default (`ChestsInsideDungeons`).\n"
+                  "- **Copper, silver, flametal, surtling fire holes, tar pits, leviathans and Mistlands giant skulls.** Ore pins go once the deposit is mined out.\n\n"
+                  "Pins use the game's own pin labels, so they look like pins you place yourself. Delete one with right-click and it stays deleted. "
+                  "The pins are not written into your map data. The mod keeps its own list in `BepInEx/config/PincessBride`, one file per world and character, so removing the mod removes its pins.\n\n"
+                  "Settings are in `com.parallel53.pincessbride.cfg`: `Radius` (60), `VisitedDungeonColor` (grey), `ChestsInsideDungeons` (off) and one switch per kind under `Pins` (all on).\n\n"
+                  "Not tested in game yet. On a server, portal pins are checked against what your game has loaded.",
+        "background": (60, 40, 20),
+        "ink": (250, 220, 150),
+        "icon": [
+            "................",
+            ".##############.",
+            ".#............#.",
+            ".#..#.....#...#.",
+            ".#...#...#....#.",
+            ".#....#.#.....#.",
+            ".#.....#......#.",
+            ".#....#.#.....#.",
+            ".#...#...#....#.",
+            ".#..#.....#...#.",
+            ".#............#.",
+            ".#.#.#.#.#.#..#.",
+            ".#............#.",
+            ".##############.",
+            "................",
+            "................",
+        ],
+    },
 ]
 
 
