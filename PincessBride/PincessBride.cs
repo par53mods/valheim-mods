@@ -600,6 +600,11 @@ namespace PincessBride
                 {
                     if (zdo.GetLong(ZDOVars.s_creator, 0L) != 0L)
                     {
+                        if (distance < 10f && !chestStates.ContainsKey(Where(pos)))
+                        {
+                            chestStates[Where(pos)] = "built";
+                            PincessBridePlugin.Log.LogInfo("Chest " + Utils.GetPrefabName(pair.Value.gameObject) + " at " + Where(pos) + " was built by a player, so it is not pinned");
+                        }
                         continue;
                     }
                     if (pos.y > 3000f && !PincessBridePlugin.ChestsInsideDungeons.Value)
@@ -607,17 +612,31 @@ namespace PincessBride
                         continue;
                     }
                     Container container = pair.Value.GetComponent<Container>();
+                    Record existing = FindNear(kind, pos, SamePlace);
+                    if (distance < 10f)
+                    {
+                        string state = "Chest " + Utils.GetPrefabName(pair.Value.gameObject) + " at " + Where(pos)
+                            + ": container " + (container == null ? "missing" : container.GetInventory() == null ? "has no inventory" : container.GetInventory().NrOfItems() + " items")
+                            + ", loot added " + zdo.GetBool(ZDOVars.s_addedDefaultItems, false)
+                            + ", pinned " + (existing != null);
+                        string last;
+                        string place = Where(pos);
+                        if (!chestStates.TryGetValue(place, out last) || last != state)
+                        {
+                            chestStates[place] = state;
+                            PincessBridePlugin.Log.LogInfo(state);
+                        }
+                    }
                     if (container == null || container.GetInventory() == null)
                     {
                         continue;
                     }
                     bool empty = container.GetInventory().NrOfItems() == 0;
-                    Record existing = FindNear(kind, pos, SamePlace);
                     if (existing != null)
                     {
                         if (empty && zdo.GetBool(ZDOVars.s_addedDefaultItems, false))
                         {
-                            Forget(existing);
+                            Forget(existing, "chest is empty");
                         }
                     }
                     else if (!empty)
@@ -667,11 +686,12 @@ namespace PincessBride
             {
                 foreach (Record r in gone)
                 {
-                    Forget(r);
+                    Forget(r, r.Kind == Kind.Portal ? "portal is gone" : "no longer there");
                 }
             }
         }
 
+        private static readonly Dictionary<string, string> chestStates = new Dictionary<string, string>();
         private const float SamePlace = 1.5f;
         private const float MissingCheckRange = 40f;
 
@@ -758,7 +778,7 @@ namespace PincessBride
             {
                 foreach (Record r in gone)
                 {
-                    Forget(r);
+                    Forget(r, r.Kind == Kind.Portal ? "portal is gone" : "no longer there");
                 }
             }
         }
@@ -801,15 +821,22 @@ namespace PincessBride
 
         // ---- Records and pins ----
 
+        private static string Where(Vector3 p)
+        {
+            return Mathf.RoundToInt(p.x) + "," + Mathf.RoundToInt(p.z) + (p.y > 3000f ? " (in a dungeon)" : "");
+        }
+
         private static void Add(Record r)
         {
+            PincessBridePlugin.Log.LogInfo("Pinned " + r.Kind + " \"" + r.Name + "\" at " + Where(r.Pos));
             records[r.Key] = r;
             dirty = true;
             Refresh(r);
         }
 
-        private static void Forget(Record r)
+        private static void Forget(Record r, string why)
         {
+            PincessBridePlugin.Log.LogInfo("Removed " + r.Kind + " pin at " + Where(r.Pos) + ": " + why);
             DropPin(r);
             records.Remove(r.Key);
             dirty = true;
@@ -872,6 +899,7 @@ namespace PincessBride
             {
                 return;
             }
+            PincessBridePlugin.Log.LogInfo("You deleted the " + r.Kind + " pin at " + Where(r.Pos) + "; it stays deleted");
             byPin.Remove(pin);
             r.Pin = null;
             r.Dismissed = true;
