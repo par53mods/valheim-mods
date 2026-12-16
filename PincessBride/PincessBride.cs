@@ -103,7 +103,6 @@ namespace PincessBride
         public int Biome;
         public int VisitDay = -1;
         public bool Dismissed;
-        public ZDOID Zdo = ZDOID.None;
         public int Missing;
         public Minimap.PinData Pin;
         public string PinName;
@@ -238,12 +237,12 @@ namespace PincessBride
             string dir = Path.Combine(Paths.ConfigPath, "PincessBride");
             Directory.CreateDirectory(dir);
             savePath = Path.Combine(dir, Sanitize(key) + ".txt");
+            dirty = false;
             Load();
             foreach (Record r in records.Values)
             {
                 Refresh(r);
             }
-            dirty = false;
         }
 
         private static string Sanitize(string s)
@@ -281,10 +280,19 @@ namespace PincessBride
                         Dismissed = f[7] == "1",
                         Name = f[9],
                     };
-                    string[] id = f[8].Split(':');
-                    if (id.Length == 2)
+                    // 0.1.0 test builds keyed objects by the game's object ID,
+                    // which changes every load and left duplicate pins behind.
+                    if (r.Key.StartsWith("Z:"))
                     {
-                        r.Zdo = new ZDOID(long.Parse(id[0], CultureInfo.InvariantCulture), uint.Parse(id[1], CultureInfo.InvariantCulture));
+                        r.Key = ObjectKey(r.Kind, r.Pos);
+                        dirty = true;
+                    }
+                    Record twin = r.Key.StartsWith("L:") ? null : FindNear(r.Kind, r.Pos, SamePlace);
+                    if (twin != null)
+                    {
+                        twin.Dismissed |= r.Dismissed;
+                        dirty = true;
+                        continue;
                     }
                     records[r.Key] = r;
                 }
@@ -311,7 +319,7 @@ namespace PincessBride
                 StringBuilder sb = new StringBuilder();
                 foreach (Record r in records.Values)
                 {
-                    string id = r.Zdo.IsNone() ? "" : r.Zdo.UserID.ToString(CultureInfo.InvariantCulture) + ":" + r.Zdo.ID.ToString(CultureInfo.InvariantCulture);
+                    string id = "";
                     sb.Append(r.Key).Append('\t').Append(r.Kind).Append('\t')
                       .Append(r.Pos.x.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
                       .Append(r.Pos.y.ToString("F1", CultureInfo.InvariantCulture)).Append('\t')
@@ -561,12 +569,14 @@ namespace PincessBride
                 }
             }
 
-            // Loaded objects: chests and resources.
+            // Loaded objects: chests and resources. The game gives objects new
+            // IDs every time a world loads, so they are matched by position.
             Dictionary<ZDO, ZNetView> instances = SceneInstances(ZNetScene.instance);
             if (instances == null)
             {
                 return;
             }
+            List<KeyValuePair<Kind, Vector3>> present = new List<KeyValuePair<Kind, Vector3>>();
             foreach (KeyValuePair<ZDO, ZNetView> pair in instances)
             {
                 ZDO zdo = pair.Key;
@@ -576,11 +586,15 @@ namespace PincessBride
                     continue;
                 }
                 Vector3 pos = zdo.GetPosition();
-                if (Vector3.Distance(pos, me) > radius)
+                float distance = Vector3.Distance(pos, me);
+                if (distance <= MissingCheckRange + 5f)
+                {
+                    present.Add(new KeyValuePair<Kind, Vector3>(kind, pos));
+                }
+                if (distance > radius)
                 {
                     continue;
                 }
-                string key = "Z:" + zdo.m_uid.UserID + ":" + zdo.m_uid.ID;
 
                 if (kind == Kind.Chest)
                 {
@@ -598,8 +612,8 @@ namespace PincessBride
                         continue;
                     }
                     bool empty = container.GetInventory().NrOfItems() == 0;
-                    Record existing;
-                    if (records.TryGetValue(key, out existing))
+                    Record existing = FindNear(kind, pos, SamePlace);
+                    if (existing != null)
                     {
                         if (empty && zdo.GetBool(ZDOVars.s_addedDefaultItems, false))
                         {
@@ -608,16 +622,16 @@ namespace PincessBride
                     }
                     else if (!empty)
                     {
-                        Add(new Record { Key = key, Kind = kind, Pos = pos, Name = plainNames[kind], Zdo = zdo.m_uid });
+                        Add(new Record { Key = ObjectKey(kind, pos), Kind = kind, Pos = pos, Name = plainNames[kind] });
                     }
                     continue;
                 }
 
-                if (records.ContainsKey(key) || NearSameKind(kind, pos))
+                if (FindNear(kind, pos, Math.Max(SamePlace, Spacing(kind))) != null)
                 {
                     continue;
                 }
-                Add(new Record { Key = key, Kind = kind, Pos = pos, Name = plainNames[kind], Zdo = zdo.m_uid });
+                Add(new Record { Key = ObjectKey(kind, pos), Kind = kind, Pos = pos, Name = plainNames[kind] });
             }
 
             // Objects that are gone: mined out, broken or destroyed. Only checked
@@ -626,11 +640,20 @@ namespace PincessBride
             List<Record> gone = null;
             foreach (Record r in records.Values)
             {
-                if (r.Zdo.IsNone() || r.Kind == Kind.Portal || Vector3.Distance(r.Pos, me) > 40f)
+                if (!r.Key.StartsWith("O:") || Vector3.Distance(r.Pos, me) > MissingCheckRange)
                 {
                     continue;
                 }
-                if (ZDOMan.instance.GetZDO(r.Zdo) != null)
+                bool there = false;
+                foreach (KeyValuePair<Kind, Vector3> p in present)
+                {
+                    if (p.Key == r.Kind && Vector3.Distance(p.Value, r.Pos) < SamePlace)
+                    {
+                        there = true;
+                        break;
+                    }
+                }
+                if (there)
                 {
                     r.Missing = 0;
                     continue;
@@ -649,12 +672,41 @@ namespace PincessBride
             }
         }
 
+        private const float SamePlace = 1.5f;
+        private const float MissingCheckRange = 40f;
+
+        private static string ObjectKey(Kind kind, Vector3 pos)
+        {
+            return (kind == Kind.Portal ? "P:" : "O:") + kind + ":" + pos.x.ToString("F1", CultureInfo.InvariantCulture) + ","
+                + pos.y.ToString("F1", CultureInfo.InvariantCulture) + "," + pos.z.ToString("F1", CultureInfo.InvariantCulture);
+        }
+
+        private static Record FindNear(Kind kind, Vector3 pos, float within)
+        {
+            Record best = null;
+            float bestDistance = within;
+            foreach (Record r in records.Values)
+            {
+                if (r.Kind != kind)
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(r.Pos, pos);
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = r;
+                }
+            }
+            return best;
+        }
+
         // Your portals, from the game's list of every portal in the world,
         // which servers send to every player.
         private static void ScanPortals(Player player)
         {
             long me = Game.instance.GetPlayerProfile().GetPlayerID();
-            HashSet<string> seen = new HashSet<string>();
+            HashSet<Record> seen = new HashSet<Record>();
             zdoBuffer.Clear();
             foreach (List<ZDO> sector in ZDOMan.instance.GetPortals().Values)
             {
@@ -667,14 +719,14 @@ namespace PincessBride
                     {
                         continue;
                     }
-                    string key = "Z:" + zdo.m_uid.UserID + ":" + zdo.m_uid.ID;
-                    seen.Add(key);
+                    Vector3 pos = zdo.GetPosition();
                     string tag = zdo.GetString(ZDOVars.s_tag, "");
                     string name = string.IsNullOrEmpty(tag) ? "Portal" : tag;
-                    Record r;
-                    if (!records.TryGetValue(key, out r))
+                    Record r = FindNear(Kind.Portal, pos, SamePlace);
+                    if (r == null)
                     {
-                        Add(new Record { Key = key, Kind = Kind.Portal, Pos = zdo.GetPosition(), Name = name, Zdo = zdo.m_uid });
+                        r = new Record { Key = ObjectKey(Kind.Portal, pos), Kind = Kind.Portal, Pos = pos, Name = name };
+                        Add(r);
                     }
                     else if (r.Name != name || (r.Pos - zdo.GetPosition()).sqrMagnitude > 1f)
                     {
@@ -683,6 +735,7 @@ namespace PincessBride
                         dirty = true;
                         Refresh(r);
                     }
+                    seen.Add(r);
                 }
             }
 
@@ -690,7 +743,7 @@ namespace PincessBride
             Vector3 mine = player.transform.position;
             foreach (Record r in records.Values)
             {
-                if (r.Kind != Kind.Portal || seen.Contains(r.Key))
+                if (r.Kind != Kind.Portal || seen.Contains(r))
                 {
                     continue;
                 }
