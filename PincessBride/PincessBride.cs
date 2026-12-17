@@ -24,6 +24,7 @@ namespace PincessBride
         internal static ConfigEntry<Color> VisitedColor;
         internal static readonly Dictionary<Kind, ConfigEntry<Color>> Colors = new Dictionary<Kind, ConfigEntry<Color>>();
         internal static ConfigEntry<bool> ChestsInsideDungeons;
+        internal static ConfigEntry<bool> BuriedChests;
         internal static readonly Dictionary<Kind, ConfigEntry<bool>> Switches = new Dictionary<Kind, ConfigEntry<bool>>();
 
         private void Awake()
@@ -37,6 +38,8 @@ namespace PincessBride
                 "Colour of a dungeon you have been inside since it last reset.");
             ChestsInsideDungeons = Config.Bind("General", "ChestsInsideDungeons", false,
                 "Also pin chests inside dungeons. Off by default, since the dungeon already has a pin.");
+            BuriedChests = Config.Bind("General", "BuriedChests", false,
+                "Also pin buried chests. Off by default.");
 
             Bind(Kind.Dungeon, "Dungeons", "Dungeon and cave entrances: burial chambers, troll caves, sunken crypts, frost caves, infested mines and the rest.");
             Bind(Kind.Portal, "Portals", "Portals you built, named with their tag. A pin goes when its portal does.");
@@ -701,8 +704,16 @@ namespace PincessBride
                     {
                         continue;
                     }
-                    Container container = pair.Value.GetComponent<Container>();
                     Record existing = FindNear(kind, pos, SamePlace);
+                    if (!PincessBridePlugin.BuriedChests.Value && Utils.GetPrefabName(pair.Value.gameObject).ToLowerInvariant().EndsWith("_buried"))
+                    {
+                        if (existing != null)
+                        {
+                            Forget(existing, "buried chests are off");
+                        }
+                        continue;
+                    }
+                    Container container = pair.Value.GetComponent<Container>();
                     if (distance < 10f)
                     {
                         string state = "Chest " + Utils.GetPrefabName(pair.Value.gameObject) + " at " + Where(pos)
