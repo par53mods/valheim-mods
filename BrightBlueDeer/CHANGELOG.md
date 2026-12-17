@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3 (2026-12-16)
+
+- Paints trolls white, including summoned trolls, their corpses and troll hides.
+- New setting `TrollColor`.
+
 ## 1.0.2 (2026-11-06)
 
 - Necks turn violet, along with their neck tails.
