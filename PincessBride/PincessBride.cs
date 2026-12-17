@@ -104,6 +104,7 @@ namespace PincessBride
         public int VisitDay = -1;
         public bool Dismissed;
         public int Missing;
+        public int EmptyScans;
         public Minimap.PinData Pin;
         public string PinName;
     }
@@ -695,7 +696,13 @@ namespace PincessBride
                     bool empty = container.GetInventory().NrOfItems() == 0;
                     if (existing != null)
                     {
-                        if (empty && zdo.GetBool(ZDOVars.s_addedDefaultItems, false))
+                        // It was pinned because it held items, so empty now
+                        // means looted. Two scans in a row, to be sure.
+                        if (!empty)
+                        {
+                            existing.EmptyScans = 0;
+                        }
+                        else if (++existing.EmptyScans >= 2)
                         {
                             Forget(existing, "chest is empty");
                         }
