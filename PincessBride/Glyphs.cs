@@ -51,6 +51,7 @@ namespace PincessBride
                 case Kind.TarPit: return TarDrop(x, y);
                 case Kind.Leviathan: return Leviathan(x, y);
                 case Kind.GiantSkull: return Skull(x, y);
+                case Kind.MysteriousRock: return PetRock(x, y);
                 default: return false;
             }
         }
@@ -131,6 +132,15 @@ namespace PincessBride
             bool nose = Triangle(x, y, 28.5f, 23f, 35.5f, 23f, 32f, 30f);
             bool teeth = Rect(x, y, 26f, 8f, 28.5f, 15f) || Rect(x, y, 35.5f, 8f, 38f, 15f);
             return head && !eyes && !nose && !teeth;
+        }
+
+        // A smooth pebble with a smiling face.
+        private static bool PetRock(float x, float y)
+        {
+            bool pebble = Ellipse(x, y, 32f, 28f, 28f, 21f) || Ellipse(x, y, 28f, 36f, 20f, 17f);
+            bool eyes = Circle(x, y, 23f, 34f, 4f) || Circle(x, y, 41f, 34f, 4f);
+            bool smile = y <= 26f && Ellipse(x, y, 32f, 26f, 12f, 9f) && !Ellipse(x, y, 32f, 26f, 8.5f, 5.5f);
+            return pebble && !eyes && !smile;
         }
 
         // ---- Shapes ----

@@ -48,6 +48,7 @@ namespace PincessBride
             Bind(Kind.TarPit, "TarPits", "Tar pits.");
             Bind(Kind.Leviathan, "Leviathans", "Leviathans, mined for chitin.");
             Bind(Kind.GiantSkull, "GiantSkulls", "Giant skulls in the Mistlands.");
+            Bind(Kind.MysteriousRock, "MysteriousRocks", "Mysterious rocks you can pick up and turn into a pet rock. A pin goes once it is picked up.");
 
             Paint(Kind.Dungeon, "Dungeon", 1f, 1f, 1f);
             Paint(Kind.Portal, "Portal", 0.45f, 0.85f, 1f);
@@ -59,6 +60,7 @@ namespace PincessBride
             Paint(Kind.TarPit, "TarPit", 0.75f, 0.55f, 0.95f);
             Paint(Kind.Leviathan, "Leviathan", 0.45f, 0.95f, 0.75f);
             Paint(Kind.GiantSkull, "GiantSkull", 1f, 0.72f, 0.82f);
+            Paint(Kind.MysteriousRock, "MysteriousRock", 0.7f, 1f, 0.35f);
 
             Config.SettingChanged += (s, e) => Pins.SettingsChanged();
             new Harmony("com.parallel53.pincessbride").PatchAll(typeof(Patches));
@@ -92,7 +94,7 @@ namespace PincessBride
         }
     }
 
-    internal enum Kind { Dungeon, Portal, Chest, Copper, Silver, Flametal, FireHole, TarPit, Leviathan, GiantSkull }
+    internal enum Kind { Dungeon, Portal, Chest, Copper, Silver, Flametal, FireHole, TarPit, Leviathan, GiantSkull, MysteriousRock }
 
     internal class Record
     {
@@ -424,6 +426,19 @@ namespace PincessBride
                 {
                     continue;
                 }
+                Pickable pickable = go.GetComponent<Pickable>();
+                if (pickable != null)
+                {
+                    // The rock that becomes a pet rock. Not the ones a pet
+                    // rock leaves behind.
+                    string item = pickable.m_itemPrefab != null ? pickable.m_itemPrefab.name.ToLowerInvariant() : "";
+                    if ((item == "hardrock" || n == "pickable_stonerock") && !n.Contains("offspring"))
+                    {
+                        kindByPrefab[go.name.GetStableHashCode()] = Kind.MysteriousRock;
+                        found.Add(Kind.MysteriousRock + ": " + go.name + " (gives " + item + ")");
+                    }
+                    continue;
+                }
                 bool mineable = go.GetComponent<MineRock5>() != null || go.GetComponent<MineRock>() != null || go.GetComponent<Destructible>() != null;
                 Kind kind;
                 if (go.GetComponent<Container>() != null && n.Contains("chest"))
@@ -510,6 +525,7 @@ namespace PincessBride
             { Kind.TarPit, "Tar pit" },
             { Kind.Leviathan, "Leviathan" },
             { Kind.GiantSkull, "Giant skull" },
+            { Kind.MysteriousRock, "Mysterious rock" },
         };
 
         // Within this many metres, a second one of the same kind shares the first one's pin.
@@ -523,6 +539,8 @@ namespace PincessBride
                     return 20f;
                 case Kind.FireHole:
                     return 10f;
+                case Kind.MysteriousRock:
+                    return 15f;
                 case Kind.Leviathan:
                 case Kind.GiantSkull:
                     return 30f;
@@ -649,6 +667,16 @@ namespace PincessBride
                 }
                 Vector3 pos = zdo.GetPosition();
                 float distance = Vector3.Distance(pos, me);
+                if (kind == Kind.MysteriousRock && zdo.GetBool(ZDOVars.s_picked, false))
+                {
+                    // Picked up: as good as gone.
+                    Record picked = FindNear(kind, pos, SamePlace);
+                    if (picked != null)
+                    {
+                        Forget(picked, "picked up");
+                    }
+                    continue;
+                }
                 if (distance <= MissingCheckRange + 5f)
                 {
                     present.Add(new KeyValuePair<Kind, Vector3>(kind, pos));

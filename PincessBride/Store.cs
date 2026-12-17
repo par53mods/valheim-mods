@@ -22,7 +22,7 @@ namespace PincessBride
     // Pure C#, so it can be tested outside the game.
     internal static class Store
     {
-        private const string Letters = "DPCcsfhtlg";
+        private const string Letters = "DPCcsfhtlgr";
 
         internal static string Encode(IEnumerable<Saved> pins)
         {
