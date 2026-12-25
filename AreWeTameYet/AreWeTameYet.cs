@@ -9,13 +9,13 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("AreWeTameYet")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("0.1.0.0")]
 
 namespace AreWeTameYet
 {
     public enum DisplayMode { Percent, TimeLeft, Both }
 
-    [BepInPlugin(Guid, "AreWeTameYet", "1.1.0")]
+    [BepInPlugin(Guid, "AreWeTameYet", "0.1.0")]
     public class AreWeTameYetPlugin : BaseUnityPlugin
     {
         public const string Guid = "com.parallel53.arewetameyet";

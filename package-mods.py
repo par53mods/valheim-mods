@@ -396,7 +396,7 @@ MODS = [
     {
         "name": "AreWeTameYet",
         "folder": "AreWeTameYet",
-        "version": "1.1.0",
+        "version": "0.1.0",
         "description": "Shows taming progress on the name plate, such as Wolf (45%), and how close young animals are to full grown. Choose percent, time left or both, and see it from much farther away.",
         "readme": "Adds progress to the name plate of any creature being tamed, such as `Wolf (45%)`, and of young animals growing up. Aim at a creature to bring up its name plate, from up to 200 m away.\n\n"
                   "Taming progress appears once the creature has been fed. The time left allows for taming buffs on nearby players, and it stands still while the creature is hungry or alerted, because taming does too. Eggs and pregnancy aren't shown.\n\n"
