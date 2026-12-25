@@ -16,6 +16,7 @@ BepInEx mods for Valheim, published on Thunderstore under `parallel53`.
 | [CarelessWisp](CarelessWisp) | Lets you upgrade the Wisplight at the workbench. Each level clears mist farther around you and thins the Mistlands fog, and it works from your inventory without being equipped. All of it is configurable. |
 | [BlueFlame](BlueFlame) | Campfires, hearths, torches, braziers, portals and crafting stations burn blue like the Standing Blue-burning Iron Torch by default, blue light included, and the teleport swirl turns blue too. |
 | [PincessBride](PincessBride) | Map pins for only what matters: dungeons, your portals, unlooted chests and a few ores. Dungeons you have been inside since they last reset turn grey. |
+| [AreWeTameYet](AreWeTameYet) | Shows taming progress on the name plate, such as Wolf (45%), and how close young animals are to full grown. Choose percent, time left or both, and see it from much farther away. |
 
 ## Building
 

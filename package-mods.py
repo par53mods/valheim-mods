@@ -393,6 +393,40 @@ MODS = [
             "................",
         ],
     },
+    {
+        "name": "AreWeTameYet",
+        "folder": "AreWeTameYet",
+        "version": "1.1.0",
+        "description": "Shows taming progress on the name plate, such as Wolf (45%), and how close young animals are to full grown. Choose percent, time left or both, and see it from much farther away.",
+        "readme": "Adds progress to the name plate of any creature being tamed, such as `Wolf (45%)`, and of young animals growing up. Aim at a creature to bring up its name plate, from up to 200 m away.\n\n"
+                  "Taming progress appears once the creature has been fed. The time left allows for taming buffs on nearby players, and it stands still while the creature is hungry or alerted, because taming does too. Eggs and pregnancy aren't shown.\n\n"
+                  "Only your game changes; other players don't need the mod.\n\n"
+                  "Settings are in `com.parallel53.arewetameyet.cfg`:\n\n"
+                  "- `Enabled` (on)\n"
+                  "- `Display`: `Percent` (default), `TimeLeft` or `Both`, such as `Wolf (45% 16:30)`\n"
+                  "- `ShowGrowth`: show how close young animals are to full grown (on)\n"
+                  "- `MaxDistance`: how far away you can see it, in metres, from 10 to 500 (default 200). The game only loads creatures in the area around you, so very high values gain nothing",
+        "background": (40, 60, 35),
+        "ink": (245, 215, 140),
+        "icon": [
+            "................",
+            "................",
+            "....##....##....",
+            "...####..####...",
+            "...####..####...",
+            ".#..##....##..#.",
+            "###..........###",
+            "###...####...###",
+            ".#...######...#.",
+            "....########....",
+            "...##########...",
+            "...##########...",
+            "....###..###....",
+            "................",
+            "................",
+            "................",
+        ],
+    },
 ]
 
 
