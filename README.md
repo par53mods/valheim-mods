@@ -11,7 +11,7 @@ BepInEx mods for Valheim, published on Thunderstore under `parallel53`.
 | [Ljosgjord](Ljosgjord) | Why carry a torch when your belt can glow? Wearing Megingjord gives you the Dverger Circlet's light, so your head is free for a proper helmet. |
 | [MenuModList](MenuModList) | Shows every loaded mod and the BepInEx version on the main menu, so you know what's running before you sail off. |
 | [SpeedBoat](SpeedBoat) | Full sail not full enough? Two extra sail speeds above Full, a fast reverse for docking in a hurry, and rowing speed you can tune. A label by the speed indicator shows the level. |
-| [DudeWheresMySpear](DudeWheresMySpear) | Dropped your spear in the tall grass again? Makes the sparkles on dropped items brighter, more plentiful and wider spread, so loot is easier to spot. |
+| [DudeWheresMySpear](DudeWheresMySpear) | Dropped your spear in the tall grass again? Makes the sparkles on dropped items brighter, more plentiful and wider spread, so loot is easier to spot. Items you choose to ignore never sparkle and are never auto-picked up. |
 | [ShutupPortal](ShutupPortal) | Silences portals by default: the sound when one activates and the hum while it's active. Both volumes are settings. |
 | [CarelessWisp](CarelessWisp) | Lets you upgrade the Wisplight at the workbench. Each level clears mist farther around you and thins the Mistlands fog, and it works from your inventory without being equipped. All of it is configurable. |
 | [BlueFlame](BlueFlame) | Campfires, hearths, torches, braziers, portals and crafting stations burn blue like the Standing Blue-burning Iron Torch by default, blue light included, and the teleport swirl turns blue too. |

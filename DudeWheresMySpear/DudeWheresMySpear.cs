@@ -14,7 +14,7 @@ namespace DudeWheresMySpear
     // more spread out. They are a particle effect inside each item's prefab, so
     // changing the prefabs changes every item dropped afterwards. Each change is
     // worked out from the game's own values, so settings can change while playing.
-    [BepInPlugin("com.parallel53.dudewheresmyspear", "DudeWheresMySpear", "0.1.2")]
+    [BepInPlugin("com.parallel53.dudewheresmyspear", "DudeWheresMySpear", "0.1.3")]
     public class DudeWheresMySpearPlugin : BaseUnityPlugin
     {
         // The game's sparkle effect, by material name.
@@ -42,6 +42,9 @@ namespace DudeWheresMySpear
 
         private class Original
         {
+            // The item's internal name, such as $item_wood.
+            public string Item;
+            public bool Emitting;
             public int MaxParticles;
             public float Lifetime;
             public float Size;
@@ -60,6 +63,8 @@ namespace DudeWheresMySpear
         }
 
         private static ManualLogSource log;
+        internal static ManualLogSource Log { get { return log; } }
+        private Player lastPlayer;
         private static ConfigEntry<float> intensity;
         private static ConfigEntry<float> count;
         private static ConfigEntry<float> spread;
@@ -76,9 +81,12 @@ namespace DudeWheresMySpear
             size = Multiplier("Size", 1.5f, "How big each sparkle is.");
             lifetime = Multiplier("Lifetime", 2f, "How long each sparkle lasts.");
             drift = Multiplier("Drift", 0.5f, "How fast each sparkle drifts away from the item. Longer-lasting sparkles drift further, so this keeps them close.");
+            IgnoredItems.Bind(Config, () => changed = true);
             configWritten = WrittenAt();
 
-            new Harmony("com.parallel53.dudewheresmyspear").PatchAll(typeof(DudeWheresMySpearPlugin));
+            Harmony harmony = new Harmony("com.parallel53.dudewheresmyspear");
+            harmony.PatchAll(typeof(DudeWheresMySpearPlugin));
+            harmony.PatchAll(typeof(IgnoredItems));
         }
 
         private ConfigEntry<float> Multiplier(string key, float value, string description)
@@ -109,9 +117,20 @@ namespace DudeWheresMySpear
                 }
             }
 
+            IgnoredItems.Update();
+
+            // By the time you're in the world, items added by other mods can be named too.
+            Player player = Player.m_localPlayer;
+            if (player != lastPlayer)
+            {
+                lastPlayer = player;
+                changed |= player != null;
+            }
+
             if (changed)
             {
                 changed = false;
+                IgnoredItems.Resolve(true);
                 ApplyAll();
             }
         }
@@ -136,6 +155,11 @@ namespace DudeWheresMySpear
                     .Where(particles => !Equipped(drop.gameObject, particles) && Key(particles).StartsWith(SparkleMaterial)))
                 {
                     Apply(particles, original);
+                    if (particles.emission.enabled && !particles.isPlaying)
+                    {
+                        particles.Play();
+                    }
+
                     dropped++;
                 }
             }
@@ -179,6 +203,8 @@ namespace DudeWheresMySpear
                 return;
             }
 
+            IgnoredItems.Resolve(false);
+
             if (effects.Count == 0)
             {
                 log.LogWarning("No items with particle effects among " + items.Count);
@@ -221,7 +247,10 @@ namespace DudeWheresMySpear
                         // The first look at each prefab is the game's own values.
                         if (!Originals.ContainsKey(item.name))
                         {
-                            Originals[item.name] = Capture(particles);
+                            Original original = Capture(particles);
+                            ItemDrop drop = item.GetComponent<ItemDrop>();
+                            original.Item = drop != null ? drop.m_itemData.m_shared.m_name : "";
+                            Originals[item.name] = original;
                         }
 
                         PrefabSparkles[particles] = item.name;
@@ -275,6 +304,7 @@ namespace DudeWheresMySpear
             emission.GetBursts(bursts);
             return new Original
             {
+                Emitting = emission.enabled,
                 MaxParticles = main.maxParticles,
                 Lifetime = main.startLifetimeMultiplier,
                 Size = main.startSizeMultiplier,
@@ -333,6 +363,14 @@ namespace DudeWheresMySpear
             }
 
             emission.SetBursts(bursts);
+
+            // Ignored items don't sparkle at all.
+            bool ignored = IgnoredItems.Contains(original.Item);
+            emission.enabled = original.Emitting && !ignored;
+            if (ignored)
+            {
+                particles.Clear();
+            }
 
             ParticleSystem.ShapeModule shape = particles.shape;
             shape.radius = original.Radius * spread.Value;

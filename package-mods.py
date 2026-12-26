@@ -262,15 +262,25 @@ MODS = [
     {
         "name": "DudeWheresMySpear",
         "folder": "DudeWheresMySpear",
-        "version": "0.1.2",
-        "description": "Dropped your spear in the tall grass again? Makes the sparkles on dropped items brighter, more plentiful and wider spread, so loot is easier to spot.",
+        "version": "0.1.3",
+        "description": "Dropped your spear in the tall grass again? Makes the sparkles on dropped items brighter, more plentiful and wider spread, so loot is easier to spot. Items you choose to ignore never sparkle and are never auto-picked up.",
         "readme": "Items lying on the ground give off a few faint sparkles. By default this mod doubles how many there are and "
                   "how long they last, makes them 1.5 times as big and as bright, spreads them 1.5 times as wide, and halves how fast "
                   "they drift, so they rise about as high as the game's. Only your "
                   "game changes; other players see the usual sparkles.\n\n"
+                  "**Ignoring items**\n\n"
+                  "Items on the ignore list never sparkle, and auto-pickup leaves them alone. You can still pick them up yourself. "
+                  "To add an item, or take it off again:\n\n"
+                  "- **Keyboard:** look at it on the ground, or point at it in the inventory, and press Ctrl+I.\n"
+                  "- **Controller, inventory:** select it and press the right stick.\n"
+                  "- **Controller, on the ground:** look at it, hold the button that also toggles auto-pickup (LB or LT, depending on your layout) and press the right stick.\n\n"
+                  "When you harvest something you ignore, it stays on the ground until you pick it up.\n\n"
                   "Settings are in `com.parallel53.dudewheresmyspear.cfg`: `Count` (2), `Size` (1.5), `Lifetime` (2), "
                   "`Intensity` (1.5), `Spread` (1.5) and `Drift` (0.5), each a multiple of the game's. Changes take effect as soon as "
-                  "you save the file, even mid-game, including on items already on the ground.",
+                  "you save the file, even mid-game, including on items already on the ground.\n\n"
+                  "- `IgnoredItems`: the ignore list, separated by commas, such as `Bukeperries, Resin`. Use the names the game shows, or prefab names\n"
+                  "- `ToggleKey`: the key that adds or removes an item (`I + LeftControl`)\n"
+                  "- `ControllerToggle`: use the right stick for the same (on)",
         "background": (60, 40, 10),
         "ink": (255, 220, 90),
         "icon": [

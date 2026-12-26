@@ -21,9 +21,10 @@ csc -nologo -noconfig -nostdlib+ -target:library -optimize+ -out:bin/DudeWheresM
     -r:"$MANAGED/UnityEngine.ParticleSystemModule.dll" \
     -r:"$MANAGED/assembly_valheim.dll" \
     -r:"$MANAGED/assembly_utils.dll" \
+    -r:"$MANAGED/assembly_guiutils.dll" \
     -r:"$CORE/BepInEx.dll" \
     -r:"$CORE/0Harmony.dll" \
-    DudeWheresMySpear.cs
+    DudeWheresMySpear.cs IgnoredItems.cs
 
 if pgrep -x Valheim >/dev/null; then
     echo "Valheim is running. Built, but not installed."
