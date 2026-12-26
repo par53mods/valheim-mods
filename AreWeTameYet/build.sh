@@ -23,7 +23,7 @@ csc -nologo -noconfig -nostdlib+ -target:library -optimize+ -out:bin/AreWeTameYe
     -r:"$MANAGED/assembly_utils.dll" \
     -r:"$CORE/BepInEx.dll" \
     -r:"$CORE/0Harmony.dll" \
-    AreWeTameYet.cs
+    AreWeTameYet.cs TameWander.cs
 
 if pgrep -x Valheim >/dev/null; then
     echo "Valheim is running. Built, but not installed."

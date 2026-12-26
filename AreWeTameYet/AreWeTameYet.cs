@@ -9,13 +9,13 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("AreWeTameYet")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
 
 namespace AreWeTameYet
 {
     public enum DisplayMode { Percent, TimeLeft, Both }
 
-    [BepInPlugin(Guid, "AreWeTameYet", "0.1.0")]
+    [BepInPlugin(Guid, "AreWeTameYet", "0.1.1")]
     public class AreWeTameYetPlugin : BaseUnityPlugin
     {
         public const string Guid = "com.parallel53.arewetameyet";
@@ -25,6 +25,7 @@ namespace AreWeTameYet
         internal static ConfigEntry<DisplayMode> Display;
         internal static ConfigEntry<bool> ShowGrowth;
         internal static ConfigEntry<float> MaxDistance;
+        internal static ConfigEntry<bool> AvoidWalls;
 
         private void Awake()
         {
@@ -40,6 +41,9 @@ namespace AreWeTameYet
                 new ConfigDescription("How far away, in metres, the name plate of a creature being tamed or growing up can be seen. " +
                     "The game only loads creatures in the zones around you, so very high values gain nothing.",
                     new AcceptableValueRange<float>(10f, 500f)));
+
+            AvoidWalls = Config.Bind("Behaviour", "AvoidWalls", true,
+                "Tame animals wander to spots inside their pen, instead of pushing their heads through fences and walls. Banners count as walls, and they don't wander up stairs.");
 
             new Harmony(Guid).PatchAll(typeof(AreWeTameYetPlugin).Assembly);
         }
