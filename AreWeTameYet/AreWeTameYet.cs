@@ -45,8 +45,8 @@ namespace AreWeTameYet
 
             AvoidWalls = Config.Bind("Behaviour", "AvoidWalls", true,
                 "Tame animals wander to spots inside their pen, instead of pushing their heads through fences and walls. Banners count as walls, and they don't wander up stairs.");
-            PreferOutdoors = Config.Bind("Behaviour", "PreferOutdoors", false,
-                "Tame animals prefer to be outside. Outside, they don't wander in under a roof. Inside, they walk out if there's an open way. Needs AvoidWalls.");
+            PreferOutdoors = Config.Bind("Behaviour", "PreferOutdoors", true,
+                "Tame animals prefer to be outside. Outside, they don't wander in under a roof. Inside, they walk out one at a time if there's an open way. Needs AvoidWalls.");
 
             new Harmony(Guid).PatchAll(typeof(AreWeTameYetPlugin).Assembly);
         }

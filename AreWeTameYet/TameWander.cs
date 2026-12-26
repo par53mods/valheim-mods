@@ -12,7 +12,7 @@ namespace AreWeTameYet
     // Hanging banners count as walls, though the game lets animals through them, and
     // so do stairs, ramps and other built steps up.
     // With PreferOutdoors, animals outside stay out from under roofs, and animals inside
-    // walk out if there's an open way.
+    // walk out if there's an open way, one at a time so they don't jam the doorway.
     // Only idle wandering changes: following, eating, fighting and fleeing are the game's own.
     [HarmonyPatch(typeof(BaseAI), "IdleMovement")]
     internal static class TameWander
@@ -44,6 +44,15 @@ namespace AreWeTameYet
         private const int WayOutSpots = 24;
         private const int WayOutRoutes = 6;
         private static readonly List<Vector3> Route = new List<Vector3>();
+
+        // Open ground it must cross at the end, so it doesn't stop right outside the door.
+        private const float PastTheDoor = 2f;
+
+        // Animals on their way out, and when each should have made it.
+        private static readonly Dictionary<BaseAI, float> Leaving = new Dictionary<BaseAI, float>();
+        // Ones that didn't make it, and when they may try again.
+        private static readonly Dictionary<BaseAI, float> RetryAt = new Dictionary<BaseAI, float>();
+        private static readonly List<BaseAI> Done = new List<BaseAI>();
 
         private delegate bool PatrolPoint(BaseAI ai, out Vector3 point);
 
@@ -77,12 +86,14 @@ namespace AreWeTameYet
             bool indoors = preferOutdoors && UnderRoof(position);
             Vector3 outside;
             float length;
-            if (indoors && FindWayOut(__instance, c, home, center.y - position.y, head.y - position.y, out outside, out length))
+            if (indoors && MayLeave(__instance, position) &&
+                FindWayOut(__instance, c, home, center.y - position.y, head.y - position.y, out outside, out length))
             {
                 ___m_randomMoveTarget = outside;
                 ___m_reachedRandomMoveTarget = false;
                 // Long enough to get there before it picks another spot.
-                ___m_randomMoveUpdateTimer = Mathf.Max(__instance.m_randomMoveInterval, length / Mathf.Max(c.m_walkSpeed, 0.5f) + 2f);
+                ___m_randomMoveUpdateTimer = Mathf.Max(__instance.m_randomMoveInterval, length / Mathf.Max(c.m_walkSpeed, 0.5f) * 1.5f + 2f);
+                Leaving[__instance] = Time.time + ___m_randomMoveUpdateTimer;
                 if (Logged.Add("outside " + Utils.GetPrefabName(c.gameObject)))
                     AreWeTameYetPlugin.Log.LogInfo(Utils.GetPrefabName(c.gameObject) + " is under a roof and found a way out, " + length.ToString("0.0") + " m");
                 return;
@@ -138,6 +149,29 @@ namespace AreWeTameYet
             return Cover.IsUnderRoof(feet + Vector3.up * 0.5f);
         }
 
+        // False while another animal nearby is on its way out, or for a while after a try that failed.
+        private static bool MayLeave(BaseAI ai, Vector3 position)
+        {
+            // Choosing again while still inside means the last try didn't work.
+            if (Leaving.Remove(ai)) RetryAt[ai] = Time.time + UnityEngine.Random.Range(60f, 120f);
+
+            Done.Clear();
+            bool wait = false;
+            foreach (KeyValuePair<BaseAI, float> other in Leaving)
+            {
+                if (!other.Key || Time.time > other.Value || !UnderRoof(other.Key.transform.position)) Done.Add(other.Key);
+                else if (Utils.DistanceXZ(other.Key.transform.position, position) < WayOutRange) wait = true;
+            }
+            foreach (BaseAI done in Done) Leaving.Remove(done);
+
+            Done.Clear();
+            foreach (KeyValuePair<BaseAI, float> other in RetryAt)
+                if (!other.Key || Time.time > other.Value) Done.Add(other.Key);
+            foreach (BaseAI done in Done) RetryAt.Remove(done);
+
+            return !wait && !RetryAt.ContainsKey(ai);
+        }
+
         // A spot in the open that it can walk all the way to, without going through banners or up stairs.
         private static bool FindWayOut(BaseAI ai, Character c, Vector3 home, float centerHeight, float headHeight, out Vector3 outside, out float length)
         {
@@ -172,6 +206,7 @@ namespace AreWeTameYet
                 if (!RouteClear(position, centerHeight, headHeight, out length)) continue;
                 Vector3 last = end - (Route.Count > 1 ? Route[Route.Count - 2] : position);
                 last.y = 0f;
+                if (UnderRoof(end - last.normalized * PastTheDoor)) continue;
                 float clearance = Clearance(c);
                 if (last.sqrMagnitude > 0.0001f &&
                     ai.Raycast(end + Vector3.up * centerHeight, last.normalized, clearance, RayRadius) < clearance) continue;

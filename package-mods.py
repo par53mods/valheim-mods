@@ -419,7 +419,7 @@ MODS = [
                   "- `ShowGrowth`: show how close young animals are to full grown (on)\n"
                   "- `MaxDistance`: how far away you can see it, in metres, from 10 to 500 (default 200). The game only loads creatures in the area around you, so very high values gain nothing\n"
                   "- `AvoidWalls`: keep wandering tame animals away from fences, walls, banners and stairs (on)\n"
-                  "- `PreferOutdoors`: tame animals prefer to be outside (off). Outside, they don't wander in under a roof. Inside, they walk out if there's an open way, such as an open door, so shut the door or gate if you don't want them out. Ones told to stay keep near their spot. Needs `AvoidWalls`",
+                  "- `PreferOutdoors`: tame animals prefer to be outside (on). Outside, they don't wander in under a roof. Inside, they walk out one at a time if there's an open way, such as an open door, so shut the door or gate if you don't want them out. Ones told to stay keep near their spot. Needs `AvoidWalls`",
         "background": (40, 60, 35),
         "ink": (245, 215, 140),
         "icon": [
