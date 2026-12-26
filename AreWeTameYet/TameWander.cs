@@ -11,6 +11,8 @@ namespace AreWeTameYet
     // This picks a spot it can walk straight to, stopping short of anything solid.
     // Hanging banners count as walls, though the game lets animals through them, and
     // so do stairs, ramps and other built steps up.
+    // With PreferOutdoors, animals outside stay out from under roofs, and animals inside
+    // walk out if there's an open way.
     // Only idle wandering changes: following, eating, fighting and fleeing are the game's own.
     [HarmonyPatch(typeof(BaseAI), "IdleMovement")]
     internal static class TameWander
@@ -36,6 +38,12 @@ namespace AreWeTameYet
         private static readonly int Ground = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain", "vehicle");
         private static readonly int Pieces = LayerMask.GetMask("piece", "piece_nonsolid");
         private static readonly RaycastHit[] Hits = new RaycastHit[32];
+
+        // How far to look for a way out from under a roof, and how many routes to try each time.
+        private const float WayOutRange = 20f;
+        private const int WayOutSpots = 24;
+        private const int WayOutRoutes = 6;
+        private static readonly List<Vector3> Route = new List<Vector3>();
 
         private delegate bool PatrolPoint(BaseAI ai, out Vector3 point);
 
@@ -65,6 +73,21 @@ namespace AreWeTameYet
             Vector3 head = new Vector3(center.x, c.m_eye ? Mathf.Max(c.m_eye.position.y, center.y) : center.y, center.z);
             float clearance = Clearance(c);
 
+            bool preferOutdoors = AreWeTameYetPlugin.PreferOutdoors.Value && !c.InInterior();
+            bool indoors = preferOutdoors && UnderRoof(position);
+            Vector3 outside;
+            float length;
+            if (indoors && FindWayOut(__instance, c, home, center.y - position.y, head.y - position.y, out outside, out length))
+            {
+                ___m_randomMoveTarget = outside;
+                ___m_reachedRandomMoveTarget = false;
+                // Long enough to get there before it picks another spot.
+                ___m_randomMoveUpdateTimer = Mathf.Max(__instance.m_randomMoveInterval, length / Mathf.Max(c.m_walkSpeed, 0.5f) + 2f);
+                if (Logged.Add("outside " + Utils.GetPrefabName(c.gameObject)))
+                    AreWeTameYetPlugin.Log.LogInfo(Utils.GetPrefabName(c.gameObject) + " is under a roof and found a way out, " + length.ToString("0.0") + " m");
+                return;
+            }
+
             Vector3 best = position;
             float bestWalk = 0f;
             for (int i = 0; i < Tries; i++)
@@ -89,6 +112,8 @@ namespace AreWeTameYet
                 if (drop >= DeepestStep) continue;
                 spot.y = above.y - drop;
                 if (!IsValidPoint(__instance, spot)) continue;
+                // Already outside, so stay out.
+                if (preferOutdoors && !indoors && UnderRoof(spot)) continue;
 
                 best = spot;
                 bestWalk = walk;
@@ -105,6 +130,93 @@ namespace AreWeTameYet
             if (Logged.Add(name))
                 AreWeTameYetPlugin.Log.LogInfo(name + " wanders up to " + range.ToString("0.0") + " m and stops " + clearance.ToString("0.0") +
                     " m short of walls (body radius " + c.GetRadius().ToString("0.0") + " m)");
+        }
+
+        // The game's own roof check, the same one it uses for players.
+        private static bool UnderRoof(Vector3 feet)
+        {
+            return Cover.IsUnderRoof(feet + Vector3.up * 0.5f);
+        }
+
+        // A spot in the open that it can walk all the way to, without going through banners or up stairs.
+        private static bool FindWayOut(BaseAI ai, Character c, Vector3 home, float centerHeight, float headHeight, out Vector3 outside, out float length)
+        {
+            outside = Vector3.zero;
+            length = 0f;
+            if (!Pathfinding.instance) return false;
+
+            Vector3 position = c.transform.position;
+            // One told to stay keeps to its place.
+            Vector3 patrol;
+            bool stays = GetPatrolPoint(ai, out patrol);
+            int routes = 0;
+            for (int i = 0; i < WayOutSpots && routes < WayOutRoutes; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward;
+                Vector3 spot = position + dir * UnityEngine.Random.Range(2f, WayOutRange);
+                if (stays && Utils.DistanceXZ(home, spot) > ai.m_randomMoveRange) continue;
+
+                // From above, so a roof is hit before the floor under it.
+                RaycastHit hit;
+                if (!Physics.Raycast(spot + Vector3.up * 10f, Vector3.down, out hit, 20f, Ground)) continue;
+                if (hit.point.y > position.y + HighestStep && hit.collider.GetComponentInParent<Piece>()) continue;
+                spot = hit.point;
+                if (UnderRoof(spot) || !IsValidPoint(ai, spot)) continue;
+
+                routes++;
+                Route.Clear();
+                if (!Pathfinding.instance.GetPath(position, spot, Route, ai.m_pathAgentType, true, true, false) || Route.Count == 0) continue;
+                // The route can end a little way off, so check where it really ends.
+                Vector3 end = Route[Route.Count - 1];
+                if (Utils.DistanceXZ(end, spot) > 1f || UnderRoof(end)) continue;
+                if (!RouteClear(position, centerHeight, headHeight, out length)) continue;
+                Vector3 last = end - (Route.Count > 1 ? Route[Route.Count - 2] : position);
+                last.y = 0f;
+                float clearance = Clearance(c);
+                if (last.sqrMagnitude > 0.0001f &&
+                    ai.Raycast(end + Vector3.up * centerHeight, last.normalized, clearance, RayRadius) < clearance) continue;
+                outside = end;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool RouteClear(Vector3 from, float centerHeight, float headHeight, out float length)
+        {
+            length = 0f;
+            float level = from.y;
+            foreach (Vector3 to in Route)
+            {
+                Vector3 step = to - from;
+                float distance = step.magnitude;
+                if (distance > 0.05f)
+                {
+                    Vector3 dir = step / distance;
+                    // The game may start the route on the far side of a thin fence, or not know a door has shut.
+                    if (BuiltAhead(from + Vector3.up * centerHeight, dir, distance) ||
+                        BuiltAhead(from + Vector3.up * headHeight, dir, distance)) return false;
+                    if (BannerAhead(from + Vector3.up * centerHeight, dir, distance) < distance ||
+                        BannerAhead(from + Vector3.up * headHeight, dir, distance) < distance ||
+                        BannerAhead(from + Vector3.up * (headHeight + BannerHeight), dir, distance) < distance) return false;
+                    for (float d = 0f; d < distance; d += GroundStep)
+                    {
+                        RaycastHit hit;
+                        if (Physics.Raycast(from + dir * d + Vector3.up * centerHeight, Vector3.down, out hit, DeepestStep, Ground) &&
+                            hit.point.y > level + HighestStep && hit.collider.GetComponentInParent<Piece>()) return false;
+                    }
+                    length += distance;
+                }
+                from = to;
+            }
+            return true;
+        }
+
+        private static bool BuiltAhead(Vector3 from, Vector3 dir, float distance)
+        {
+            int count = Physics.SphereCastNonAlloc(from, RayRadius, dir, Hits, distance, Ground, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (Hits[i].collider.GetComponentInParent<Piece>()) return true;
+            return false;
         }
 
         // Distance to the first hanging banner, or open if there's none before that.

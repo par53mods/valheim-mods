@@ -3,6 +3,7 @@
 ## 0.1.1 (2026-12-26)
 
 - Tame animals stop pushing their heads through fences and walls. When they wander, they now pick a spot they can walk to and stop short of anything solid. Hanging banners count as walls, and they don't wander up stairs or ramps. Turn this off with `AvoidWalls`.
+- New `PreferOutdoors` setting, off by default. Tame animals that are outside don't wander in under a roof, and ones inside walk out if there's an open way.
 
 ## 0.1.0 (2026-12-24)
 
