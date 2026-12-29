@@ -9,13 +9,13 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("AreWeTameYet")]
-[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
 
 namespace AreWeTameYet
 {
     public enum DisplayMode { Percent, TimeLeft, Both }
 
-    [BepInPlugin(Guid, "AreWeTameYet", "0.1.1")]
+    [BepInPlugin(Guid, "AreWeTameYet", "0.1.2")]
     public class AreWeTameYetPlugin : BaseUnityPlugin
     {
         public const string Guid = "com.parallel53.arewetameyet";
@@ -24,6 +24,7 @@ namespace AreWeTameYet
         internal static ConfigEntry<bool> ModEnabled;
         internal static ConfigEntry<DisplayMode> Display;
         internal static ConfigEntry<bool> ShowGrowth;
+        internal static ConfigEntry<bool> ShowBreeding;
         internal static ConfigEntry<float> MaxDistance;
         internal static ConfigEntry<bool> AvoidWalls;
         internal static ConfigEntry<bool> PreferOutdoors;
@@ -38,8 +39,10 @@ namespace AreWeTameYet
                 "Time allows for taming buffs on nearby players, and stands still while the creature is hungry or alerted.");
             ShowGrowth = Config.Bind("General", "ShowGrowth", true,
                 "Also show how far along young animals are to full grown.");
+            ShowBreeding = Config.Bind("General", "ShowBreeding", true,
+                "Also show breeding on tame animals. Wolf [1/3]: hearts so far, out of the number needed. Wolf [45%]: how far along the pregnancy is, or the time left, as set by Display.");
             MaxDistance = Config.Bind("General", "MaxDistance", 200f,
-                new ConfigDescription("How far away, in metres, the name plate of a creature being tamed or growing up can be seen. " +
+                new ConfigDescription("How far away, in metres, the name plate of a creature being tamed, growing up or breeding can be seen. " +
                     "The game only loads creatures in the zones around you, so very high values gain nothing.",
                     new AcceptableValueRange<float>(10f, 500f)));
 
@@ -86,12 +89,36 @@ namespace AreWeTameYet
             return true;
         }
 
+        // Hearts build up first, one at a time. With enough of them it's pregnant, and that runs on world time.
+        internal static bool Breeding(Character c, out Procreation parent, out int hearts, out float remaining)
+        {
+            parent = null;
+            hearts = 0;
+            remaining = 0f;
+            if (!AreWeTameYetPlugin.ShowBreeding.Value || !c || c.IsPlayer() || !c.IsTamed()) return false;
+            parent = c.GetComponent<Procreation>();
+            ZNetView view = c.GetComponent<ZNetView>();
+            if (!parent || !view || !view.IsValid() || !ZNet.instance) return false;
+            long since = view.GetZDO().GetLong(ZDOVars.s_pregnant, 0L);
+            if (since == 0L)
+            {
+                hearts = view.GetZDO().GetInt(ZDOVars.s_lovePoints, 0);
+                return hearts > 0;
+            }
+            if (parent.m_pregnancyDuration <= 0f) return false;
+            float passed = (float)(ZNet.instance.GetTime() - new DateTime(since)).TotalSeconds;
+            remaining = Mathf.Clamp(parent.m_pregnancyDuration - passed, 0f, parent.m_pregnancyDuration);
+            return true;
+        }
+
         internal static bool HasProgress(Character c)
         {
             Growup g;
             Tameable t;
+            Procreation p;
+            int hearts;
             float remaining;
-            return Growing(c, out g, out remaining) || InProgress(c, out t, out remaining);
+            return Growing(c, out g, out remaining) || InProgress(c, out t, out remaining) || Breeding(c, out p, out hearts, out remaining);
         }
 
         // Called from EnemyHud.UpdateHuds in place of Character.GetHoverName.
@@ -104,13 +131,17 @@ namespace AreWeTameYet
             Tameable t;
             float remaining;
             if (Growing(c, out g, out remaining))
-                return name + Suffix(remaining, g.m_growTime, 1f);
+                return name + " (" + Progress(remaining, g.m_growTime, 1f) + ")";
             if (InProgress(c, out t, out remaining))
-                return name + Suffix(remaining, t.m_tamingTime, Speed(t));
+                return name + " (" + Progress(remaining, t.m_tamingTime, Speed(t)) + ")";
+            Procreation p;
+            int hearts;
+            if (Breeding(c, out p, out hearts, out remaining))
+                return name + " [" + (hearts > 0 ? hearts + "/" + p.m_requiredLovePoints : Progress(remaining, p.m_pregnancyDuration, 1f)) + "]";
             return name;
         }
 
-        private static string Suffix(float remaining, float total, float speed)
+        private static string Progress(float remaining, float total, float speed)
         {
             // Same rounding as the game's own hover text.
             int percent = (int)((1f - Mathf.Clamp01(remaining / total)) * 100f);
@@ -118,9 +149,9 @@ namespace AreWeTameYet
             string clock = (s / 60) + ":" + (s % 60).ToString("00");
             switch (AreWeTameYetPlugin.Display.Value)
             {
-                case DisplayMode.TimeLeft: return " (" + clock + ")";
-                case DisplayMode.Both: return " (" + percent + "% " + clock + ")";
-                default: return " (" + percent + "%)";
+                case DisplayMode.TimeLeft: return clock;
+                case DisplayMode.Both: return percent + "% " + clock;
+                default: return percent + "%";
             }
         }
 
@@ -161,7 +192,7 @@ namespace AreWeTameYet
         }
     }
 
-    // Keep plates alive past the vanilla distance, for creatures being tamed or growing up only.
+    // Keep plates alive past the vanilla distance, for creatures with progress to show only.
     [HarmonyPatch(typeof(EnemyHud), "TestShow")]
     internal static class PlateDistancePatch
     {
@@ -174,7 +205,7 @@ namespace AreWeTameYet
         }
     }
 
-    // Vanilla looks 50 m along the crosshair. Look further, for creatures being tamed or growing up only.
+    // Vanilla looks 50 m along the crosshair. Look further, for creatures with progress to show only.
     [HarmonyPatch(typeof(Player), "FindHoverObject")]
     internal static class AimDistancePatch
     {

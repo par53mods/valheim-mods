@@ -31,6 +31,9 @@ namespace AreWeTameYet
         private const float GroundStep = 0.4f;
         private const float HighestStep = 0.3f;
 
+        // Low enough to meet a fence that a tall animal's body and head are above.
+        private const float FenceHeight = 0.5f;
+
         // Banners hang above low animals, so look for them this far over the head too.
         private const float BannerHeight = 1f;
         private static readonly string[] Banners = { "banner", "curtain", "cloth_hanging" };
@@ -110,7 +113,7 @@ namespace AreWeTameYet
                 open = BannerAhead(center, dir, open);
                 open = BannerAhead(head, dir, open);
                 open = BannerAhead(head + Vector3.up * BannerHeight, dir, open);
-                open = StepAhead(center, dir, open);
+                open = StepAhead(center, center.y - position.y, dir, open);
                 float walk = (open - clearance) * UnityEngine.Random.Range(0.5f, 1f);
                 if (walk < ShortestWalk || walk <= bestWalk) continue;
 
@@ -119,8 +122,8 @@ namespace AreWeTameYet
 
                 // Ground under it, so not off a ledge.
                 Vector3 above = new Vector3(spot.x, center.y, spot.z);
-                float drop = __instance.Raycast(above, Vector3.down, DeepestStep, 0f);
-                if (drop >= DeepestStep) continue;
+                float drop = __instance.Raycast(above, Vector3.down, center.y - position.y + DeepestStep, 0f);
+                if (drop >= center.y - position.y + DeepestStep) continue;
                 spot.y = above.y - drop;
                 if (!IsValidPoint(__instance, spot)) continue;
                 // Already outside, so stay out.
@@ -140,7 +143,7 @@ namespace AreWeTameYet
             string name = Utils.GetPrefabName(c.gameObject);
             if (Logged.Add(name))
                 AreWeTameYetPlugin.Log.LogInfo(name + " wanders up to " + range.ToString("0.0") + " m and stops " + clearance.ToString("0.0") +
-                    " m short of walls (body radius " + c.GetRadius().ToString("0.0") + " m)");
+                    " m short of walls (body radius " + BodyRadius(c).ToString("0.0") + " m)");
         }
 
         // The game's own roof check, the same one it uses for players.
@@ -228,7 +231,8 @@ namespace AreWeTameYet
                 {
                     Vector3 dir = step / distance;
                     // The game may start the route on the far side of a thin fence, or not know a door has shut.
-                    if (BuiltAhead(from + Vector3.up * centerHeight, dir, distance) ||
+                    if (BuiltAhead(from + Vector3.up * FenceHeight, dir, distance) ||
+                        BuiltAhead(from + Vector3.up * centerHeight, dir, distance) ||
                         BuiltAhead(from + Vector3.up * headHeight, dir, distance)) return false;
                     if (BannerAhead(from + Vector3.up * centerHeight, dir, distance) < distance ||
                         BannerAhead(from + Vector3.up * headHeight, dir, distance) < distance ||
@@ -236,7 +240,7 @@ namespace AreWeTameYet
                     for (float d = 0f; d < distance; d += GroundStep)
                     {
                         RaycastHit hit;
-                        if (Physics.Raycast(from + dir * d + Vector3.up * centerHeight, Vector3.down, out hit, DeepestStep, Ground) &&
+                        if (Physics.Raycast(from + dir * d + Vector3.up * centerHeight, Vector3.down, out hit, centerHeight + DeepestStep, Ground) &&
                             hit.point.y > level + HighestStep && hit.collider.GetComponentInParent<Piece>()) return false;
                     }
                     length += distance;
@@ -275,24 +279,40 @@ namespace AreWeTameYet
             return false;
         }
 
-        // Distance to where something built leads up, or open. Hills and steps down are fine.
-        private static float StepAhead(Vector3 center, Vector3 dir, float open)
+        // Distance to a low fence or where something built leads up, or open. Hills and steps down are fine.
+        private static float StepAhead(Vector3 center, float centerHeight, Vector3 dir, float open)
         {
             RaycastHit hit;
-            if (!Physics.Raycast(center, Vector3.down, out hit, DeepestStep, Ground)) return open;
+            float down = centerHeight + DeepestStep;
+            if (!Physics.Raycast(center, Vector3.down, out hit, down, Ground)) return open;
             float level = hit.point.y;
+            Vector3 low = hit.point + Vector3.up * FenceHeight;
             for (float d = GroundStep; d < open; d += GroundStep)
             {
-                if (!Physics.Raycast(center + dir * d, Vector3.down, out hit, DeepestStep, Ground)) return open;
+                if (!Physics.Raycast(center + dir * d, Vector3.down, out hit, down, Ground)) return open;
                 if (hit.point.y > level + HighestStep && hit.collider.GetComponentInParent<Piece>()) return d;
+                // Follows the ground, so it meets fences on slopes too.
+                Vector3 next = hit.point + Vector3.up * FenceHeight;
+                Vector3 step = next - low;
+                if (BuiltAhead(low, step.normalized, step.magnitude)) return d - GroundStep;
+                low = next;
             }
             return open;
+        }
+
+        // Character.GetRadius comes out about 1.7 times too big for animals.
+        private static float BodyRadius(Character c)
+        {
+            CapsuleCollider body = c.GetComponent<CapsuleCollider>();
+            if (!body) return c.GetRadius();
+            Vector3 scale = c.transform.lossyScale;
+            return body.radius * Mathf.Max(scale.x, scale.z);
         }
 
         // How far the head reaches past the middle of the body.
         private static float Clearance(Character c)
         {
-            float reach = c.GetRadius();
+            float reach = BodyRadius(c);
             if (c.m_eye)
             {
                 Vector3 eye = c.m_eye.position - c.transform.position;

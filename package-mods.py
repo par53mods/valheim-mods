@@ -406,10 +406,11 @@ MODS = [
     {
         "name": "AreWeTameYet",
         "folder": "AreWeTameYet",
-        "version": "0.1.1",
-        "description": "Shows taming progress on the name plate, such as Wolf (45%), and how close young animals are to full grown. Choose percent, time left or both, and see it from much farther away. Tame animals also stop pushing their heads through fences.",
+        "version": "0.1.2",
+        "description": "Shows progress on the name plate for taming, such as Wolf (45%), young animals growing up, and breeding. Choose percent, time left or both, and see it from much farther away. Tame animals also stop pushing their heads through fences.",
         "readme": "Adds progress to the name plate of any creature being tamed, such as `Wolf (45%)`, and of young animals growing up. Aim at a creature to bring up its name plate, from up to 200 m away.\n\n"
-                  "Taming progress appears once the creature has been fed. The time left allows for taming buffs on nearby players, and it stands still while the creature is hungry or alerted, because taming does too. Eggs and pregnancy aren't shown.\n\n"
+                  "Taming progress appears once the creature has been fed. The time left allows for taming buffs on nearby players, and it stands still while the creature is hungry or alerted, because taming does too. An egg on the ground doesn't show its progress.\n\n"
+                  "Tame animals show breeding in square brackets. `Wolf [1/3]` means one heart out of the three it needs, and `Wolf [45%]` means it's pregnant and 45% of the way there. For animals that lay eggs, that's the time until the egg.\n\n"
                   "Tame animals also stop pushing their heads through fences and walls. The game sends a wandering animal to a random spot, even one outside its pen, so it ends up with its head in the fence. "
                   "With this mod it picks a spot it can walk to and stops short of anything solid. Hanging banners count as walls, and it won't wander up stairs or ramps. Following, eating and fighting work as usual, so an animal can still go through a banner or up stairs to follow you or reach food.\n\n"
                   "Other players don't need the mod. In multiplayer, each animal is run by one player's game, so the wandering change only applies to animals run by someone who has the mod.\n\n"
@@ -417,6 +418,7 @@ MODS = [
                   "- `Enabled` (on)\n"
                   "- `Display`: `Percent` (default), `TimeLeft` or `Both`, such as `Wolf (45% 16:30)`\n"
                   "- `ShowGrowth`: show how close young animals are to full grown (on)\n"
+                  "- `ShowBreeding`: show hearts and pregnancy on tame animals (on)\n"
                   "- `MaxDistance`: how far away you can see it, in metres, from 10 to 500 (default 200). The game only loads creatures in the area around you, so very high values gain nothing\n"
                   "- `AvoidWalls`: keep wandering tame animals away from fences, walls, banners and stairs (on)\n"
                   "- `PreferOutdoors`: tame animals prefer to be outside (on). Outside, they don't wander in under a roof. Inside, they walk out one at a time if there's an open way, such as an open door, so shut the door or gate if you don't want them out. Ones told to stay keep near their spot. Needs `AvoidWalls`",
