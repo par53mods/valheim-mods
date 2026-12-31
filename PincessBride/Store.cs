@@ -9,7 +9,7 @@ namespace PincessBride
     internal struct Saved
     {
         public Kind Kind;
-        public int Sub;        // which dungeon name, for dungeons
+        public int Sub;        // which dungeon or boss name
         public int X, Y, Z;
         public int Visit;      // in-game day of your last visit, -1 for none
         public bool Dismissed; // you deleted the pin
@@ -17,12 +17,17 @@ namespace PincessBride
 
     // The compact text kept in your character save, one world per entry:
     // records split by ';', each a letter for the kind (and a digit for the
-    // dungeon name), then x,y,z, then @day if visited and ! if deleted.
+    // dungeon or boss name), then x,y,z, then @day if visited and ! if deleted.
     // A troll cave visited on day 12 reads "D1-248,31,-431@12".
     // Pure C#, so it can be tested outside the game.
     internal static class Store
     {
-        private const string Letters = "DPCcsfhtlgr";
+        private const string Letters = "DPCcsfhtlgrv";
+
+        private static bool HasSub(Kind kind)
+        {
+            return kind == Kind.Dungeon || kind == Kind.Vegvisir;
+        }
 
         internal static string Encode(IEnumerable<Saved> pins)
         {
@@ -34,7 +39,7 @@ namespace PincessBride
                     sb.Append(';');
                 }
                 sb.Append(Letters[(int)p.Kind]);
-                if (p.Kind == Kind.Dungeon)
+                if (HasSub(p.Kind))
                 {
                     sb.Append((char)('0' + Math.Max(0, Math.Min(9, p.Sub))));
                 }
@@ -74,7 +79,7 @@ namespace PincessBride
                 }
                 Saved p = new Saved { Kind = (Kind)kind, Visit = -1 };
                 int at = 1;
-                if (p.Kind == Kind.Dungeon && char.IsDigit(t[1]))
+                if (HasSub(p.Kind) && char.IsDigit(t[1]))
                 {
                     p.Sub = t[1] - '0';
                     at = 2;

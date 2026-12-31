@@ -52,6 +52,7 @@ namespace PincessBride
                 case Kind.Leviathan: return Leviathan(x, y);
                 case Kind.GiantSkull: return Skull(x, y);
                 case Kind.MysteriousRock: return PetRock(x, y);
+                case Kind.Vegvisir: return Runestone(x, y);
                 default: return false;
             }
         }
@@ -141,6 +142,17 @@ namespace PincessBride
             bool eyes = Circle(x, y, 23f, 34f, 4f) || Circle(x, y, 41f, 34f, 4f);
             bool smile = y <= 26f && Ellipse(x, y, 32f, 26f, 12f, 9f) && !Ellipse(x, y, 32f, 26f, 8.5f, 5.5f);
             return pebble && !eyes && !smile;
+        }
+
+        // A standing stone with an arrow rune cut into it.
+        private static bool Runestone(float x, float y)
+        {
+            bool stone = Polygon(x, y, new float[] { 13, 8, 51, 8, 49, 44, 38, 61, 22, 57, 14, 42 });
+            bool ground = Rect(x, y, 5f, 2f, 59f, 8f);
+            bool rune = Segment(x, y, 32f, 16f, 32f, 49f, 2.5f)
+                     || Segment(x, y, 32f, 49f, 22f, 37f, 2.5f)
+                     || Segment(x, y, 32f, 49f, 42f, 37f, 2.5f);
+            return (stone || ground) && !rune;
         }
 
         // ---- Shapes ----

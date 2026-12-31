@@ -14,7 +14,7 @@ namespace PincessBride
     // chests and a short list of resources. Pins are not saved into the game's
     // map data. The mod keeps its own record per world and character, in
     // BepInEx/config/PincessBride, and draws pins from it each time a world loads.
-    [BepInPlugin("com.parallel53.pincessbride", "PincessBride", "0.1.0")]
+    [BepInPlugin("com.parallel53.pincessbride", "PincessBride", "0.1.1")]
     public class PincessBridePlugin : BaseUnityPlugin
     {
         internal static BepInEx.Logging.ManualLogSource Log;
@@ -52,6 +52,7 @@ namespace PincessBride
             Bind(Kind.Leviathan, "Leviathans", "Leviathans, mined for chitin.");
             Bind(Kind.GiantSkull, "GiantSkulls", "Giant skulls in the Mistlands.");
             Bind(Kind.MysteriousRock, "MysteriousRocks", "Mysterious rocks you can pick up and turn into a pet rock. A pin goes once it is picked up.");
+            Bind(Kind.Vegvisir, "Vegvisirs", "Vegvisirs, the runestones that show you where a boss is. Named with the boss. Includes ones inside dungeons.");
 
             Paint(Kind.Dungeon, "Dungeon", 1f, 1f, 1f);
             Paint(Kind.Portal, "Portal", 0.45f, 0.85f, 1f);
@@ -64,6 +65,7 @@ namespace PincessBride
             Paint(Kind.Leviathan, "Leviathan", 0.45f, 0.95f, 0.75f);
             Paint(Kind.GiantSkull, "GiantSkull", 1f, 0.72f, 0.82f);
             Paint(Kind.MysteriousRock, "MysteriousRock", 0.7f, 1f, 0.35f);
+            Paint(Kind.Vegvisir, "Vegvisir", 1f, 0.35f, 0.85f);
 
             Config.SettingChanged += (s, e) => Pins.SettingsChanged();
             new Harmony("com.parallel53.pincessbride").PatchAll(typeof(Patches));
@@ -97,7 +99,7 @@ namespace PincessBride
         }
     }
 
-    internal enum Kind { Dungeon, Portal, Chest, Copper, Silver, Flametal, FireHole, TarPit, Leviathan, GiantSkull, MysteriousRock }
+    internal enum Kind { Dungeon, Portal, Chest, Copper, Silver, Flametal, FireHole, TarPit, Leviathan, GiantSkull, MysteriousRock, Vegvisir }
 
     internal class Record
     {
@@ -136,6 +138,7 @@ namespace PincessBride
     {
         private const float ScanInterval = 1f;
         private const float PortalInterval = 3f;
+        private const float VegvisirInterval = 5f;
 
         private static readonly AccessTools.FieldRef<ZNetScene, Dictionary<ZDO, ZNetView>> SceneInstances =
             AccessTools.FieldRefAccess<ZNetScene, Dictionary<ZDO, ZNetView>>("m_instances");
@@ -158,7 +161,7 @@ namespace PincessBride
         private static bool dirty;
         private static bool removingOurs;
         private static bool settingsChanged;
-        private static float nextScan, nextPortals, nextRossRead;
+        private static float nextScan, nextPortals, nextVegvisirs, nextRossRead;
 
         private static bool rossRespawn;
         private static int rossDays;
@@ -220,6 +223,18 @@ namespace PincessBride
                     PincessBridePlugin.Log.LogError("Portal scan failed: " + e);
                 }
             }
+            if (now >= nextVegvisirs)
+            {
+                nextVegvisirs = now + VegvisirInterval;
+                try
+                {
+                    ScanVegvisirs(player);
+                }
+                catch (Exception e)
+                {
+                    PincessBridePlugin.Log.LogError("Vegvisir scan failed: " + e);
+                }
+            }
             if (settingsChanged)
             {
                 settingsChanged = false;
@@ -270,6 +285,20 @@ namespace PincessBride
             "Queen's Lair", "Putrid Hole", "Smouldering Tomb", "Howling Cavern", "Dungeon",
         };
 
+        // How to tell which boss a Vegvisir is for, from the names of the stone
+        // and of the location it shows, and what to call it.
+        // Saved by position in this list, so only add to the end.
+        private static readonly string[][] bossWords =
+        {
+            new string[0], new[] { "eikthyr" }, new[] { "gdking" }, new[] { "bonemass" }, new[] { "dragonqueen" },
+            new[] { "goblinking" }, new[] { "seekerqueen", "dvergrboss" }, new[] { "fader" }, new[] { "dnboss", "frozenking" },
+        };
+        private static readonly string[] bossNames =
+        {
+            "Vegvisir", "Eikthyr Vegvisir", "Elder Vegvisir", "Bonemass Vegvisir", "Moder Vegvisir",
+            "Yagluth Vegvisir", "Queen Vegvisir", "Fader Vegvisir", "Frozen King Vegvisir",
+        };
+
         private static void Restore(Saved p)
         {
             Vector3 pos = new Vector3(p.X, p.Y, p.Z);
@@ -282,6 +311,9 @@ namespace PincessBride
                     break;
                 case Kind.Portal:
                     r.Name = "Portal";
+                    break;
+                case Kind.Vegvisir:
+                    r.Name = bossNames[Math.Max(0, Math.Min(bossNames.Length - 1, p.Sub))];
                     break;
                 default:
                     string plain;
@@ -386,7 +418,8 @@ namespace PincessBride
                 pins.Add(new Saved
                 {
                     Kind = r.Kind,
-                    Sub = r.Kind == Kind.Dungeon ? Math.Max(0, Array.IndexOf(dungeonNames, r.Name)) : 0,
+                    Sub = r.Kind == Kind.Dungeon ? Math.Max(0, Array.IndexOf(dungeonNames, r.Name))
+                        : r.Kind == Kind.Vegvisir ? Math.Max(0, Array.IndexOf(bossNames, r.Name)) : 0,
                     X = Mathf.RoundToInt(r.Pos.x),
                     Y = Mathf.RoundToInt(r.Pos.y),
                     Z = Mathf.RoundToInt(r.Pos.z),
@@ -804,7 +837,7 @@ namespace PincessBride
 
         private static string ObjectKey(Kind kind, Vector3 pos)
         {
-            return (kind == Kind.Portal ? "P:" : "O:") + kind + ":" + pos.x.ToString("F1", CultureInfo.InvariantCulture) + ","
+            return (kind == Kind.Portal ? "P:" : kind == Kind.Vegvisir ? "V:" : "O:") + kind + ":" + pos.x.ToString("F1", CultureInfo.InvariantCulture) + ","
                 + pos.y.ToString("F1", CultureInfo.InvariantCulture) + "," + pos.z.ToString("F1", CultureInfo.InvariantCulture);
         }
 
@@ -826,6 +859,68 @@ namespace PincessBride
                 }
             }
             return best;
+        }
+
+        // Boss runestones. Some stand in the open and some are part of a
+        // dungeon's rooms, so this asks the game for every one it has loaded.
+        private static void ScanVegvisirs(Player player)
+        {
+            Vector3 me = player.transform.position;
+            float radius = PincessBridePlugin.Radius.Value;
+            foreach (Vegvisir stone in UnityEngine.Object.FindObjectsByType<Vegvisir>(FindObjectsSortMode.None))
+            {
+                Vector3 pos = stone.transform.position;
+                if (Vector3.Distance(pos, me) > radius)
+                {
+                    continue;
+                }
+                string name = VegvisirName(stone);
+                if (name == null)
+                {
+                    continue;
+                }
+                Record existing = FindNear(Kind.Vegvisir, pos, SamePlace);
+                if (existing == null)
+                {
+                    Add(new Record { Key = ObjectKey(Kind.Vegvisir, pos), Kind = Kind.Vegvisir, Pos = pos, Name = name });
+                }
+                else if (existing.Name != name)
+                {
+                    existing.Name = name;
+                    dirty = true;
+                    Refresh(existing);
+                }
+            }
+        }
+
+        // Null if it doesn't lead to a boss: Hildir's maps and the "place of mystery"
+        // stones are Vegvisirs too.
+        private static string VegvisirName(Vegvisir stone)
+        {
+            string own = stone.name.ToLowerInvariant();
+            if (stone.m_locations == null || own.Contains("mystery"))
+            {
+                return null;
+            }
+            foreach (Vegvisir.VegvisrLocation place in stone.m_locations)
+            {
+                string words = own + " " + (place.m_locationName ?? "").ToLowerInvariant();
+                for (int i = 1; i < bossWords.Length; i++)
+                {
+                    foreach (string word in bossWords[i])
+                    {
+                        if (words.Contains(word))
+                        {
+                            return bossNames[i];
+                        }
+                    }
+                }
+                if (place.m_pinType == Minimap.PinType.Boss)
+                {
+                    return bossNames[0];
+                }
+            }
+            return null;
         }
 
         // Your portals, from the game's list of every portal in the world,
