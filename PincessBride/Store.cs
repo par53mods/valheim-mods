@@ -9,7 +9,7 @@ namespace PincessBride
     internal struct Saved
     {
         public Kind Kind;
-        public int Sub;        // which dungeon or boss name
+        public int Sub;        // which dungeon, boss or boat name
         public int X, Y, Z;
         public int Visit;      // in-game day of your last visit, -1 for none
         public bool Dismissed; // you deleted the pin
@@ -17,16 +17,16 @@ namespace PincessBride
 
     // The compact text kept in your character save, one world per entry:
     // records split by ';', each a letter for the kind (and a digit for the
-    // dungeon or boss name), then x,y,z, then @day if visited and ! if deleted.
+    // dungeon, boss or boat name), then x,y,z, then @day if visited and ! if deleted.
     // A troll cave visited on day 12 reads "D1-248,31,-431@12".
     // Pure C#, so it can be tested outside the game.
     internal static class Store
     {
-        private const string Letters = "DPCcsfhtlgrv";
+        private const string Letters = "DPCcsfhtlgrvb";
 
         private static bool HasSub(Kind kind)
         {
-            return kind == Kind.Dungeon || kind == Kind.Vegvisir;
+            return kind == Kind.Dungeon || kind == Kind.Vegvisir || kind == Kind.Boat;
         }
 
         internal static string Encode(IEnumerable<Saved> pins)

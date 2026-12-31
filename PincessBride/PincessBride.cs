@@ -14,7 +14,7 @@ namespace PincessBride
     // chests and a short list of resources. Pins are not saved into the game's
     // map data. The mod keeps its own record per world and character, in
     // BepInEx/config/PincessBride, and draws pins from it each time a world loads.
-    [BepInPlugin("com.parallel53.pincessbride", "PincessBride", "0.1.1")]
+    [BepInPlugin("com.parallel53.pincessbride", "PincessBride", "0.1.2")]
     public class PincessBridePlugin : BaseUnityPlugin
     {
         internal static BepInEx.Logging.ManualLogSource Log;
@@ -56,6 +56,7 @@ namespace PincessBride
             Bind(Kind.GiantSkull, "GiantSkulls", "Giant skulls in the Mistlands.");
             Bind(Kind.MysteriousRock, "MysteriousRocks", "Mysterious rocks you can pick up and turn into a pet rock. A pin goes once it is picked up.");
             Bind(Kind.Vegvisir, "Vegvisirs", "Vegvisirs, the runestones that show you where a boss is. Named with the boss. Includes ones inside dungeons.");
+            Bind(Kind.Boat, "Boats", "Where you left each boat you have been aboard. The pin is hidden while you are on the boat, and goes when the boat is destroyed.");
 
             Paint(Kind.Dungeon, "Dungeon", 1f, 1f, 1f);
             Paint(Kind.Portal, "Portal", 0.45f, 0.85f, 1f);
@@ -69,6 +70,7 @@ namespace PincessBride
             Paint(Kind.GiantSkull, "GiantSkull", 1f, 0.72f, 0.82f);
             Paint(Kind.MysteriousRock, "MysteriousRock", 0.7f, 1f, 0.35f);
             Paint(Kind.Vegvisir, "Vegvisir", 1f, 0.35f, 0.85f);
+            Paint(Kind.Boat, "Boat", 0.4f, 0.6f, 1f);
 
             Config.SettingChanged += (s, e) => Pins.SettingsChanged();
             new Harmony("com.parallel53.pincessbride").PatchAll(typeof(Patches));
@@ -102,7 +104,7 @@ namespace PincessBride
         }
     }
 
-    internal enum Kind { Dungeon, Portal, Chest, Copper, Silver, Flametal, FireHole, TarPit, Leviathan, GiantSkull, MysteriousRock, Vegvisir }
+    internal enum Kind { Dungeon, Portal, Chest, Copper, Silver, Flametal, FireHole, TarPit, Leviathan, GiantSkull, MysteriousRock, Vegvisir, Boat }
 
     internal class Record
     {
@@ -117,6 +119,9 @@ namespace PincessBride
         public int EmptyScans;
         public Minimap.PinData Pin;
         public string PinName;
+        public ZDOID Boat;    // which boat this is, known once it has loaded
+        public bool Aboard;   // you are on it, so its pin is hidden
+        public int Ashore;    // scans since you were last on it
     }
 
     internal static class Patches
@@ -180,7 +185,8 @@ namespace PincessBride
         private static bool dirty;
         private static bool removingOurs;
         private static bool settingsChanged;
-        private static float nextScan, nextPortals, nextVegvisirs, nextRossRead;
+        private static int boatCount;
+        private static float nextScan, nextPortals, nextVegvisirs, nextBoats, nextRossRead;
 
         private static bool rossRespawn;
         private static int rossDays;
@@ -228,6 +234,18 @@ namespace PincessBride
                 catch (Exception e)
                 {
                     PincessBridePlugin.Log.LogError("Scan failed: " + e);
+                }
+            }
+            if (now >= nextBoats)
+            {
+                nextBoats = now + ScanInterval;
+                try
+                {
+                    ScanBoats();
+                }
+                catch (Exception e)
+                {
+                    PincessBridePlugin.Log.LogError("Boat scan failed: " + e);
                 }
             }
             if (now >= nextPortals)
@@ -318,6 +336,12 @@ namespace PincessBride
             "Yagluth Vegvisir", "Queen Vegvisir", "Fader Vegvisir", "Frozen King Vegvisir",
         };
 
+        // The game's own boats, by the names of their prefabs, and what to call
+        // them. Any other boat uses the name the game gives it.
+        // Saved by position in this list, so only add to the end.
+        private static readonly string[] boatPrefabs = { "", "raft", "karve", "vikingship", "vikingship_ashlands" };
+        private static readonly string[] boatNames = { "Boat", "Raft", "Karve", "Longship", "Drakkar" };
+
         private static void Restore(Saved p)
         {
             Vector3 pos = new Vector3(p.X, p.Y, p.Z);
@@ -334,13 +358,16 @@ namespace PincessBride
                 case Kind.Vegvisir:
                     r.Name = bossNames[Math.Max(0, Math.Min(bossNames.Length - 1, p.Sub))];
                     break;
+                case Kind.Boat:
+                    r.Name = boatNames[Math.Max(0, Math.Min(boatNames.Length - 1, p.Sub))];
+                    break;
                 default:
                     string plain;
                     r.Name = plainNames.TryGetValue(p.Kind, out plain) ? plain : p.Kind.ToString();
                     break;
             }
             bool place = p.Kind == Kind.Dungeon || p.Kind == Kind.TarPit || p.Kind == Kind.FireHole;
-            r.Key = place ? LocationKey(pos) : ObjectKey(p.Kind, pos);
+            r.Key = p.Kind == Kind.Boat ? BoatKey() : place ? LocationKey(pos) : ObjectKey(p.Kind, pos);
             Record twin = FindNear(p.Kind, pos, place ? 5f : SamePlace);
             if (twin != null)
             {
@@ -438,7 +465,8 @@ namespace PincessBride
                 {
                     Kind = r.Kind,
                     Sub = r.Kind == Kind.Dungeon ? Math.Max(0, Array.IndexOf(dungeonNames, r.Name))
-                        : r.Kind == Kind.Vegvisir ? Math.Max(0, Array.IndexOf(bossNames, r.Name)) : 0,
+                        : r.Kind == Kind.Vegvisir ? Math.Max(0, Array.IndexOf(bossNames, r.Name))
+                        : r.Kind == Kind.Boat ? Math.Max(0, Array.IndexOf(boatNames, r.Name)) : 0,
                     X = Mathf.RoundToInt(r.Pos.x),
                     Y = Mathf.RoundToInt(r.Pos.y),
                     Z = Mathf.RoundToInt(r.Pos.z),
@@ -894,6 +922,9 @@ namespace PincessBride
         private static readonly Dictionary<string, string> chestStates = new Dictionary<string, string>();
         private const float SamePlace = 1.5f;
         private const float MissingCheckRange = 40f;
+        // How far a boat can be from where it was last saved: one under sail
+        // moves a few metres between saves.
+        private const float SameBoat = 15f;
 
         private static string ObjectKey(Kind kind, Vector3 pos)
         {
@@ -919,6 +950,153 @@ namespace PincessBride
                 }
             }
             return best;
+        }
+
+        // Boats you have been aboard. A boat's ID lasts until the world is
+        // loaded again, so after that each one is found by where you left it.
+        private static void ScanBoats()
+        {
+            Vector3 me = Player.m_localPlayer.transform.position;
+            Dictionary<ZDOID, Ship> loaded = new Dictionary<ZDOID, Ship>();
+            foreach (IMonoUpdater updater in Ship.Instances)
+            {
+                Ship ship = updater as Ship;
+                ZNetView view = ship != null ? ship.GetComponent<ZNetView>() : null;
+                if (view != null && view.IsValid())
+                {
+                    loaded[view.GetZDO().m_uid] = ship;
+                }
+            }
+
+            Dictionary<ZDOID, Record> known = new Dictionary<ZDOID, Record>();
+            List<Record> unmatched = new List<Record>();
+            foreach (Record r in records.Values)
+            {
+                if (r.Kind != Kind.Boat) continue;
+                if (r.Boat.IsNone()) unmatched.Add(r);
+                else known[r.Boat] = r;
+            }
+            // Closest pair first, so boats moored side by side don't swap.
+            while (unmatched.Count > 0)
+            {
+                Record record = null;
+                ZDOID id = ZDOID.None;
+                float best = SameBoat;
+                foreach (Record r in unmatched)
+                {
+                    foreach (KeyValuePair<ZDOID, Ship> pair in loaded)
+                    {
+                        float d = FlatDistance(r.Pos, pair.Value.transform.position);
+                        if (d < best && !known.ContainsKey(pair.Key))
+                        {
+                            best = d;
+                            record = r;
+                            id = pair.Key;
+                        }
+                    }
+                }
+                if (record == null) break;
+                record.Boat = id;
+                known[id] = record;
+                unmatched.Remove(record);
+            }
+
+            Ship mine = Ship.GetLocalShip();
+            if (mine != null && !mine.IsPlayerInBoat(Player.m_localPlayer))
+            {
+                // Died on deck: the game can still count your old body.
+                mine = null;
+            }
+            ZDOID aboard = ZDOID.None;
+            foreach (KeyValuePair<ZDOID, Ship> pair in loaded)
+            {
+                if (pair.Value != mine) continue;
+                aboard = pair.Key;
+                if (!known.ContainsKey(aboard))
+                {
+                    Record r = new Record { Key = BoatKey(), Kind = Kind.Boat, Pos = mine.transform.position, Name = BoatName(mine), Boat = aboard };
+                    records[r.Key] = r;
+                    known[aboard] = r;
+                    dirty = true;
+                }
+            }
+
+            List<Record> gone = null;
+            foreach (Record r in records.Values)
+            {
+                if (r.Kind != Kind.Boat) continue;
+
+                // Kept up to date while you sail, in case you log out on board.
+                Ship ship;
+                bool here = loaded.TryGetValue(r.Boat, out ship);
+                // Not loaded, but the game may still know where it is, such as
+                // after someone else sails it away.
+                ZDO zdo = here || r.Boat.IsNone() ? null : ZDOMan.instance.GetZDO(r.Boat);
+                if (here || zdo != null)
+                {
+                    r.Missing = 0;
+                    string name = here ? BoatName(ship) : r.Name;
+                    Vector3 pos = here ? ship.transform.position : zdo.GetPosition();
+                    if (r.Name != name || FlatDistance(r.Pos, pos) > 2f)
+                    {
+                        r.Name = name;
+                        r.Pos = pos;
+                        dirty = true;
+                        Refresh(r);
+                    }
+                }
+                // Only when everything around it has loaded, so a slow load is
+                // not mistaken for a lost boat.
+                else if (Vector3.Distance(r.Pos, me) < MissingCheckRange && ZNetScene.instance.IsAreaReady(r.Pos) && ++r.Missing >= 3)
+                {
+                    (gone = gone ?? new List<Record>()).Add(r);
+                    continue;
+                }
+
+                if (here && r.Boat == aboard)
+                {
+                    r.Ashore = 0;
+                    if (!r.Aboard)
+                    {
+                        // Sailing again, so a pin you deleted can come back.
+                        r.Aboard = true;
+                        dirty |= r.Dismissed;
+                        r.Dismissed = false;
+                        Refresh(r);
+                    }
+                }
+                else if (r.Aboard && ++r.Ashore >= 3)
+                {
+                    // A few seconds, so jumping on deck does not count.
+                    r.Aboard = false;
+                    dirty = true;
+                    PincessBridePlugin.Log.LogInfo("You left your " + r.Name + " at " + Where(r.Pos));
+                    Refresh(r);
+                }
+            }
+            if (gone != null)
+            {
+                foreach (Record r in gone)
+                {
+                    Forget(r, "boat is gone");
+                }
+            }
+        }
+
+        private static string BoatKey()
+        {
+            return "B:" + boatCount++;
+        }
+
+        private static string BoatName(Ship ship)
+        {
+            int known = Array.IndexOf(boatPrefabs, Utils.GetPrefabName(ship.gameObject).ToLowerInvariant());
+            if (known > 0)
+            {
+                return boatNames[known];
+            }
+            Piece piece = ship.GetComponent<Piece>();
+            return piece != null && !string.IsNullOrEmpty(piece.m_name) ? Localization.instance.Localize(piece.m_name) : boatNames[0];
         }
 
         // Boss runestones. Some stand in the open and some are part of a
@@ -1108,7 +1286,7 @@ namespace PincessBride
         // you have not deleted it, with the record's current name.
         private static void Refresh(Record r)
         {
-            bool want = !r.Dismissed && PincessBridePlugin.On(r.Kind);
+            bool want = !r.Dismissed && !r.Aboard && PincessBridePlugin.On(r.Kind);
             if (!want)
             {
                 DropPin(r);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-31)
+
+- Pins the boats you have been aboard, where you left them. The pin is hidden while you are on the boat, and goes if the boat is destroyed. Turn this off with `Boats`.
+
 ## 0.1.1 (2026-12-31)
 
 - Pins Vegvisirs, the runestones that show you where a boss is, named with the boss. Ones inside dungeons get a pin too, once you come near them inside. Turn this off with `Vegvisirs`.

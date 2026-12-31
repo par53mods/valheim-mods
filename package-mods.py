@@ -369,8 +369,8 @@ MODS = [
     {
         "name": "PincessBride",
         "folder": "PincessBride",
-        "version": "0.1.1",
-        "description": "Map pins for only what matters: dungeons, your portals, unlooted chests, boss runestones and a few ores. Dungeons you have been inside since they last reset turn grey.",
+        "version": "0.1.2",
+        "description": "Map pins for only what matters: dungeons, your portals, your boats, unlooted chests, boss runestones and a few ores. Dungeons you have been inside since they last reset turn grey.",
         "readme": "Pins things on your map as you come within 60 m of them (`Radius`). It pins only a short list, and each kind has its own switch:\n\n"
                   "- **Dungeons**: burial chambers, troll caves, sunken crypts, frost caves, infested mines and other dungeon entrances. "
                   "A dungeon is white until you go inside, then grey. If you use RossQoL with `DungeonRespawn` on, it turns white again once RossQoL's `RespawnDays` have passed since your visit and the boss of its biome is dead, which is when RossQoL rebuilds it. RossQoL never rebuilds a dungeon with something built inside, but this mod still turns it white.\n"
@@ -378,7 +378,8 @@ MODS = [
                   "- **Chests** the world placed, not ones you built. The pin goes once the chest is empty. Chests inside dungeons (`ChestsInsideDungeons`) and buried chests (`BuriedChests`) are off by default.\n"
                   "- **Copper, silver, flametal, surtling fire holes, tar pits, leviathans and Mistlands giant skulls.** Ore pins go once the deposit is mined out. Silver only gets a pin when you have the Wishbone equipped and it reacts to that vein, or when you hit one yourself (`SilverNeedsWishbone`).\n"
                   "- **Mysterious rocks**, the ones that make a pet rock. The pin goes once you pick it up.\n"
-                  "- **Vegvisirs**, the runestones that show you where a boss is, named with the boss, such as `Moder Vegvisir`. Ones inside dungeons get a pin too, once you come near them inside.\n\n"
+                  "- **Vegvisirs**, the runestones that show you where a boss is, named with the boss, such as `Moder Vegvisir`. Ones inside dungeons get a pin too, once you come near them inside.\n"
+                  "- **Boats** you have been aboard, where you left them. This works for every boat, and each one gets its own pin. The pin is hidden while you are on the boat, and goes if the boat is destroyed. If you delete it, it comes back the next time you use that boat.\n\n"
                   "Each kind has its own white symbol in its own colour, and the names use the game's own pin labels, so they look like pins you place yourself. Delete one with right-click and it stays deleted. "
                   "The pins are not written into your map data. The mod keeps a short list in your character save, one entry per world, so the pins follow your character to any computer and removing the mod removes them.\n\n"
                   "Settings are in `com.parallel53.pincessbride.cfg`: `Radius` (60), `ChestsInsideDungeons` (off), `BuriedChests` (off), `SilverNeedsWishbone` (on), one switch per kind under `Pins` (all on) and one colour per kind under `Colors`, plus `VisitedDungeon` (grey).\n\n"

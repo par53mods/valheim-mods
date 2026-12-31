@@ -53,6 +53,7 @@ namespace PincessBride
                 case Kind.GiantSkull: return Skull(x, y);
                 case Kind.MysteriousRock: return PetRock(x, y);
                 case Kind.Vegvisir: return Runestone(x, y);
+                case Kind.Boat: return Boat(x, y);
                 default: return false;
             }
         }
@@ -153,6 +154,16 @@ namespace PincessBride
                      || Segment(x, y, 32f, 49f, 22f, 37f, 2.5f)
                      || Segment(x, y, 32f, 49f, 42f, 37f, 2.5f);
             return (stone || ground) && !rune;
+        }
+
+        // A longship with a square sail.
+        private static bool Boat(float x, float y)
+        {
+            bool hull = Polygon(x, y, new float[] { 3, 27, 9, 12, 18, 5, 46, 5, 55, 12, 61, 27, 51, 19, 13, 19 });
+            bool mast = Rect(x, y, 30f, 18f, 34f, 61f);
+            bool sail = Polygon(x, y, new float[] { 14, 55, 50, 55, 53, 40, 50, 26, 14, 26, 17, 40 });
+            bool stripes = Rect(x, y, 24f, 26f, 27f, 55f) || Rect(x, y, 37f, 26f, 40f, 55f);
+            return hull || mast || (sail && !stripes);
         }
 
         // ---- Shapes ----
