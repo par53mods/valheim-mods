@@ -25,6 +25,7 @@ namespace PincessBride
         internal static readonly Dictionary<Kind, ConfigEntry<Color>> Colors = new Dictionary<Kind, ConfigEntry<Color>>();
         internal static ConfigEntry<bool> ChestsInsideDungeons;
         internal static ConfigEntry<bool> BuriedChests;
+        internal static ConfigEntry<bool> SilverNeedsWishbone;
         internal static readonly Dictionary<Kind, ConfigEntry<bool>> Switches = new Dictionary<Kind, ConfigEntry<bool>>();
 
         private void Awake()
@@ -40,6 +41,8 @@ namespace PincessBride
                 "Also pin chests inside dungeons. Off by default, since the dungeon already has a pin.");
             BuriedChests = Config.Bind("General", "BuriedChests", false,
                 "Also pin buried chests. Off by default.");
+            SilverNeedsWishbone = Config.Bind("General", "SilverNeedsWishbone", true,
+                "Only pin a silver vein when you have the Wishbone equipped and it reacts to that vein, or when you hit one yourself. Silver already on your map stays there.");
 
             Bind(Kind.Dungeon, "Dungeons", "Dungeon and cave entrances: burial chambers, troll caves, sunken crypts, frost caves, infested mines and the rest.");
             Bind(Kind.Portal, "Portals", "Portals you built, named with their tag. A pin goes when its portal does.");
@@ -123,6 +126,22 @@ namespace PincessBride
         private static void UpdatePinsPostfix()
         {
             Pins.Recolour();
+        }
+
+        // These run on the game of whoever swings, before the hit is dealt:
+        // the first hit swaps a buried vein for one that breaks apart.
+        [HarmonyPatch(typeof(Destructible), "Damage")]
+        [HarmonyPrefix]
+        private static void VeinHitPrefix(Destructible __instance, HitData hit)
+        {
+            Pins.Hit(__instance, hit);
+        }
+
+        [HarmonyPatch(typeof(MineRock5), "Damage")]
+        [HarmonyPrefix]
+        private static void BrokenVeinHitPrefix(MineRock5 __instance, HitData hit)
+        {
+            Pins.Hit(__instance, hit);
         }
 
         // A pin you delete on the map stays deleted.
@@ -692,6 +711,9 @@ namespace PincessBride
             {
                 return;
             }
+            // The Wishbone reacts to the closest hidden thing in range, so ask the game what that is.
+            bool wishboneOnly = PincessBridePlugin.SilverNeedsWishbone.Value;
+            Beacon sensed = wishboneOnly && WearingWishbone(player) ? Beacon.FindClosestBeaconInRange(me) : null;
             List<KeyValuePair<Kind, Vector3>> present = new List<KeyValuePair<Kind, Vector3>>();
             foreach (KeyValuePair<ZDO, ZNetView> pair in instances)
             {
@@ -786,6 +808,10 @@ namespace PincessBride
                     continue;
                 }
 
+                if (kind == Kind.Silver && wishboneOnly && (sensed == null || sensed.GetComponentInParent<ZNetView>() != pair.Value))
+                {
+                    continue;
+                }
                 if (FindNear(kind, pos, Math.Max(SamePlace, Spacing(kind))) != null)
                 {
                     continue;
@@ -829,6 +855,40 @@ namespace PincessBride
                     Forget(r, r.Kind == Kind.Portal ? "portal is gone" : "no longer there");
                 }
             }
+        }
+
+        // Silver you have hit is silver you have found, Wishbone or not.
+        internal static void Hit(Component target, HitData hit)
+        {
+            Player player = Player.m_localPlayer;
+            if (session == null || player == null || target == null || hit == null || hit.m_attacker != player.GetZDOID())
+            {
+                return;
+            }
+            ZNetView view = target.GetComponent<ZNetView>();
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            Kind kind;
+            if (zdo == null || !kindByPrefab.TryGetValue(zdo.GetPrefab(), out kind) || kind != Kind.Silver)
+            {
+                return;
+            }
+            Vector3 pos = zdo.GetPosition();
+            if (FindNear(kind, pos, Math.Max(SamePlace, Spacing(kind))) == null)
+            {
+                Add(new Record { Key = ObjectKey(kind, pos), Kind = kind, Pos = pos, Name = plainNames[kind] });
+            }
+        }
+
+        private static bool WearingWishbone(Player player)
+        {
+            foreach (ItemDrop.ItemData item in player.GetInventory().GetAllItems())
+            {
+                if (item.m_equipped && item.m_dropPrefab != null && item.m_dropPrefab.name == "Wishbone")
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static readonly Dictionary<string, string> chestStates = new Dictionary<string, string>();

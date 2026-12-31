@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.1.1 (2026-12-30)
+## 0.1.1 (2026-12-31)
 
 - Pins Vegvisirs, the runestones that show you where a boss is, named with the boss. Ones inside dungeons get a pin too, once you come near them inside. Turn this off with `Vegvisirs`.
+- Silver veins only get a pin when you have the Wishbone equipped and it reacts to them, or when you hit one yourself. Silver already on your map stays there. Turn this off with `SilverNeedsWishbone`.
 
 ## 0.1.0 (2026-12-15)
 
