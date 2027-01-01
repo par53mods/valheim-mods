@@ -11,7 +11,7 @@ namespace BrightBlueDeer
     // Recolours deer, alive or dead, along with deer hides, the deer rug, crows,
     // boars, bears, wolves, necks and trolls.
     // Only this client's visuals change, so saves and other players are untouched.
-    [BepInPlugin("com.parallel53.brightbluedeer", "Bright Blue Deer", "1.0.3")]
+    [BepInPlugin("com.parallel53.brightbluedeer", "Bright Blue Deer", "1.0.4")]
     public class BrightBlueDeerPlugin : BaseUnityPlugin
     {
         private const string DeerPrefab = "Deer";
@@ -143,6 +143,7 @@ namespace BrightBlueDeer
         private static void PaintCreature(GameObject prefab, Color color)
         {
             Paint(prefab, color, DeerMinBrightness);
+            KeepColorWithStars(prefab);
 
             // The corpse is a separate prefab, spawned by the death effects.
             Character character = prefab.GetComponent<Character>();
@@ -158,6 +159,28 @@ namespace BrightBlueDeer
                     Paint(effect.m_prefab, color, DeerMinBrightness);
                 }
             }
+        }
+
+        // The game shifts the hue, saturation and brightness of starred creatures,
+        // two stars most of all, which would shift the paint too. Their corpses
+        // copy the same values. Size and glow are left alone.
+        private static void KeepColorWithStars(GameObject prefab)
+        {
+            foreach (LevelEffects effects in prefab.GetComponentsInChildren<LevelEffects>(true))
+            {
+                Material material = effects.m_mainRender != null ? effects.m_mainRender.sharedMaterial : null;
+                foreach (LevelEffects.LevelSetup stars in effects.m_levelSetups)
+                {
+                    stars.m_hue = Unstarred(material, "_Hue");
+                    stars.m_saturation = Unstarred(material, "_Saturation");
+                    stars.m_value = Unstarred(material, "_Value");
+                }
+            }
+        }
+
+        private static float Unstarred(Material material, string property)
+        {
+            return material != null && material.HasProperty(property) ? material.GetFloat(property) : 0f;
         }
 
         private static void PaintIfFound(ZNetScene scene, string name, Color color, float minBrightness)

@@ -93,7 +93,7 @@ MODS = [
     {
         "name": "BrightBlueDeer",
         "folder": "BrightBlueDeer",
-        "version": "1.0.3",
+        "version": "1.0.4",
         "description": "Odin's paint bucket: deer turn electric blue, crows gold, boars pink, bears bright green, wolves turquoise, necks violet and trolls white. Only you see the makeover; every colour is yours to pick.",
         "readme": "Paints deer (alive or dead, plus deer hides and the deer rug), crows, boars, bears, wolves, necks and trolls, young and corpses included, along with leather scraps, wolf pelts, bear hides, neck tails, troll hides and the wolf and bear rugs. Only your game changes; other players see them as usual.\n\nSettings are in `com.parallel53.brightbluedeer.cfg`: `Enabled`, `Color` for deer, `BirdColor` for crows, `BoarColor`, `BearColor`, `WolfColor`, `NeckColor` and `TrollColor`, each as red, green, blue from 0 to 255. Restart the game after changing them.",
         "background": (12, 60, 140),

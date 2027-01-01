@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 (2026-12-31)
+
+- Fix: creatures with stars, most noticeably two stars, were a different colour from the rest. They now match, and so do their corpses. They're still bigger.
+
 ## 1.0.3 (2026-12-16)
 
 - Paints trolls white, including summoned trolls, their corpses and troll hides.
