@@ -11,6 +11,9 @@ namespace CriticalPath
 
         // A key step through the next boss's biome, such as the Galdr table.
         Journey,
+
+        // Extra inventory space from a trader, with the coins on hand.
+        Purchase,
         Food,
 
         // Meads the next boss fight calls for.
@@ -19,7 +22,10 @@ namespace CriticalPath
 
         // A crafting station or extension you know how to build but haven't.
         Station,
-        Comfort
+        Comfort,
+
+        // Extra inventory space you can't afford yet.
+        Saving
     }
 
     public class Suggestion

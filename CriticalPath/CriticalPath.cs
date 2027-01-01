@@ -13,12 +13,15 @@ namespace CriticalPath
 {
     // Shows what to make next on the inventory screen, worked out from what this
     // character has discovered, so a character mid-game starts in the right place.
-    [BepInPlugin("com.parallel53.criticalpath", "CriticalPath", "0.1.10")]
+    [BepInPlugin("com.parallel53.criticalpath", "CriticalPath", "0.1.11")]
     public class CriticalPathPlugin : BaseUnityPlugin
     {
         private const string BuiltKey = "parallel53.criticalpath.built";
         private const string UnlocksKey = "parallel53.criticalpath.unlocks";
         private const string BuildTool = "Hammer";
+
+        // The game's own key for how many inventory rows a character has.
+        private const string InventoryRowsKey = "invrows";
 
         // In the inventory screen's own units, which scale with the game's UI.
         private const float Padding = 14f;
@@ -1194,6 +1197,12 @@ namespace CriticalPath
                 suggestions.Add(trinket);
             }
 
+            Suggestion bag = BagSpace(player, stock);
+            if (bag != null)
+            {
+                suggestions.Add(bag);
+            }
+
             suggestions.AddRange(Comfort(player, plan, built));
             suggestions.AddRange(StationUpgrades(player, plan, nearby, stock, built, journey));
 
@@ -1339,7 +1348,7 @@ namespace CriticalPath
         }
 
         // Where to look, from this biome's list or an earlier one's, and failing
-        // that, the trader who sells it. Later biomes are left out.
+        // that, a trader who sells it now. Later biomes are left out.
         private static string WhereToFind(Journey journey, string item)
         {
             int last = journey != null ? System.Array.IndexOf(Journeys, journey) : -1;
@@ -1352,27 +1361,76 @@ namespace CriticalPath
                 }
             }
 
-            if (traderItems == null)
-            {
-                traderItems = new Dictionary<string, string>();
-                foreach (GameObject prefab in ZNetScene.instance.m_prefabs)
-                {
-                    Trader trader = prefab != null ? prefab.GetComponent<Trader>() : null;
-                    foreach (Trader.TradeItem trade in trader != null ? trader.m_items : new List<Trader.TradeItem>())
-                    {
-                        if (trade.m_prefab != null && !traderItems.ContainsKey(trade.m_prefab.m_itemData.m_shared.m_name))
-                        {
-                            traderItems[trade.m_prefab.m_itemData.m_shared.m_name] = Localized(trader.m_name);
-                        }
-                    }
-                }
-            }
-
-            return traderItems.TryGetValue(item, out string seller) ? "Buy it from " + seller : null;
+            Offer offer = Offers().FirstOrDefault(sold => sold.Trade.m_prefab != null &&
+                sold.Trade.m_prefab.m_itemData.m_shared.m_name == item && ForSale(sold.Trade));
+            return offer != null ? "Buy it from " + offer.Seller : null;
         }
 
-        // Item name to the trader who sells it, read once.
-        private static Dictionary<string, string> traderItems;
+        private class Offer
+        {
+            public string Seller;
+            public Trader.TradeItem Trade;
+        }
+
+        private static List<Offer> offers;
+
+        // Everything any trader can sell, read once. What is for sale right now
+        // changes as bosses are beaten, so that is checked each time.
+        private static List<Offer> Offers()
+        {
+            if (offers == null)
+            {
+                offers = ZNetScene.instance.m_prefabs
+                    .Select(prefab => prefab != null ? prefab.GetComponent<Trader>() : null)
+                    .Where(trader => trader != null)
+                    .SelectMany(trader => trader.m_items
+                        .Select(trade => new Offer { Seller = Localized(trader.m_name), Trade = trade }))
+                    .ToList();
+            }
+
+            return offers;
+        }
+
+        // The same check the trader's own window makes. Some items are held back
+        // until a boss is beaten in this world, such as Haldor's eggs until
+        // Yagluth, and a one-time purchase goes once this character has it.
+        private static bool ForSale(Trader.TradeItem trade)
+        {
+            return (string.IsNullOrEmpty(trade.m_requiredGlobalKey) ||
+                    ZoneSystem.instance.GetGlobalKey(trade.m_requiredGlobalKey)) &&
+                (string.IsNullOrEmpty(trade.m_buyKey) || !Player.m_localPlayer.HaveUniqueKey(trade.m_buyKey));
+        }
+
+        // The cheapest extra inventory row a trader has for sale now. It ranks high
+        // once you have the coins, and otherwise last, as something to save for.
+        private static Suggestion BagSpace(Player player, Dictionary<string, int> stock)
+        {
+            // The game only adds the row when the purchase also has a key of its own.
+            Offer offer = Offers()
+                .Where(sold => sold.Trade.m_incrementKey == InventoryRowsKey && sold.Trade.m_incrementAmount > 0 &&
+                    !string.IsNullOrEmpty(sold.Trade.m_buyKey) && ForSale(sold.Trade))
+                .OrderBy(sold => sold.Trade.m_price)
+                .FirstOrDefault();
+            if (offer == null)
+            {
+                return null;
+            }
+
+            stock.TryGetValue(Shared("Coins").m_name, out int coins);
+            int price = offer.Trade.m_price;
+            string name = string.IsNullOrEmpty(offer.Trade.m_name) ? "more bag space" : Localized(offer.Trade.m_name);
+            return new Suggestion
+            {
+                Id = "buy:" + offer.Trade.m_buyKey,
+                For = "buy:" + offer.Trade.m_buyKey,
+                Name = "Buy " + name,
+                Tier = coins >= price ? Tier.Purchase : Tier.Saving,
+                Reason = "Adds " + offer.Trade.m_incrementAmount * player.GetInventory().GetWidth() +
+                    " inventory slots. Sold by " + offer.Seller + ".",
+                Detail = "Costs " + price + " coins. " +
+                    (coins >= price ? "You have enough." : "You have " + coins + " on you or in chests nearby.")
+            };
+        }
 
         // The best food not made yet, or the first step towards it, and only if it
         // beats the third-best food already known, since three are eaten at once.

@@ -94,6 +94,14 @@ public static class PathRulesTests
         {
             Make("s1", Tier.Harvest), Make("s2", Tier.Harvest), Make("s3", Tier.Harvest)
         }, 3)));
+        Check("bag space you can afford comes before food", "ore,step1,bag", Ids(PathRules.Choose(new[]
+        {
+            Make("stew", Tier.Food), Make("bag", Tier.Purchase), Make("step1", Tier.Journey), Make("ore", Tier.Harvest)
+        }, 3)));
+        Check("bag space you can't afford comes last", "stew,chair,bag", Ids(PathRules.Choose(new[]
+        {
+            Make("bag", Tier.Saving), Make("chair", Tier.Comfort), Make("stew", Tier.Food)
+        }, 3)));
         Check("count is respected", 1, PathRules.Choose(new[] { Make("a", Tier.Comfort), Make("b", Tier.Comfort) }, 1).Count);
         Check("nothing to suggest", 0, PathRules.Choose(new Suggestion[0], 3).Count);
         Check("a shared step shows once, at its best rank", "forge,chair", Ids(PathRules.Choose(new[]

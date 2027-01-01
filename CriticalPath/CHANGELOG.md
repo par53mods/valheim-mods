@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11 (2026-12-31)
+
+- Fix: it suggested buying things a trader doesn't sell yet, such as eggs from Haldor before Yagluth is defeated. It now only says to buy an item once the trader has it for sale in your world.
+- New suggestion: extra inventory space, when a trader has it for sale and you haven't bought it. It shows near the top once you have the coins on you or in chests nearby, and otherwise last, with the price.
+
 ## 0.1.10 (2026-11-30)
 
 - Fix: after a boss, the next biome's guidance could go missing. The suggestions now give each kind of goal a place before any one repeats, so a new biome shows its ore, its next key step and a better food together. Your latest discovery no longer takes every place.
